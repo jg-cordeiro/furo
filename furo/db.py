@@ -53,6 +53,11 @@ CREATE INDEX IF NOT EXISTS visits_story ON visits(story);
 CREATE TABLE IF NOT EXISTS preferences(
   reader TEXT NOT NULL, topic TEXT NOT NULL, name TEXT NOT NULL, level TEXT NOT NULL CHECK(level IN ('more','keep','less','avoid')),
   at TEXT NOT NULL, PRIMARY KEY(reader, topic));
+CREATE TABLE IF NOT EXISTS llm_calls(
+  id INTEGER PRIMARY KEY, at TEXT NOT NULL, reader TEXT, task TEXT, task_id INTEGER, role TEXT NOT NULL, step TEXT NOT NULL,
+  asked TEXT NOT NULL, model TEXT, status TEXT NOT NULL, seconds REAL NOT NULL, input INTEGER NOT NULL, cached INTEGER NOT NULL,
+  written INTEGER NOT NULL, output INTEGER NOT NULL, reasoning INTEGER NOT NULL, cost REAL);
+CREATE INDEX IF NOT EXISTS llm_calls_at ON llm_calls(at);
 """
 
 

@@ -100,6 +100,17 @@ You need `fly` installed (`brew install flyctl`) and logged in (`fly auth login`
 
 **Alarm clock.** A Sprite sleeps when idle. The script creates a Fly automation, `tick`, that wakes it every hour for the editions and the open fact-checks.
 
+## Costs
+
+Every call to OpenAI writes a log line with the model that answered, the tokens and the cost, and a row in the database. If the model that answered is not the one asked for, the log says `WRONG MODEL`.
+
+```bash
+uv run furo costs --days 7                                                              # this machine
+fly sprites exec -o YOUR_ORG -s furo -- sh -c 'cd ~/furo && .venv/bin/furo costs'       # the Sprite
+```
+
+It adds up by day, model, step and task, with the average cost of one edition. The prices are in `furo/costs.py`; the bill is on OpenAI's dashboard. Only numbers are kept, never the conversations.
+
 ## The site
 
 ```bash

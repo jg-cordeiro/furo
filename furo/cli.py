@@ -3,6 +3,7 @@
   furo serve                  start the server
   furo doctor                 say what is missing, without showing keys
   furo simulate               talk in the terminal, without WhatsApp
+  furo costs [--days 7]       what OpenAI cost, by day, model, step and task
   furo render-onboarding      redraw the pictures a new reader gets
   furo get-voice              download the model that speaks the podcasts (350 MB)
   furo test-carousel PHONE    send a test carousel through Kapso
@@ -55,6 +56,7 @@ async def _doctor() -> int:
         line("renderer", False, f"{type(e).__name__}: run `playwright install --with-deps chromium`")
     finally:
         await r.close()
+    print("info  models: " + ", ".join(f"{r}={getattr(c, f'{r}_model')}" for r in ("writer", "agent", "checker")))
     print(f"info  templates: fake={c.template_fake or 'none'}, followup={c.template_followup or 'none'}")
     return 0 if ok else 1
 
@@ -202,6 +204,17 @@ def _bodies(handle: str | None) -> list[dict]:
     return out
 
 
+async def _costs(days: int) -> int:
+    from . import costs
+    from .db import Database
+    c = config()
+    if not c.db.exists():
+        print(f"There is no database in {c.db}.")
+        return 1
+    print(costs.report(Database(c.db), days, c.timezone))
+    return 0
+
+
 async def _templates(handle: str | None) -> int:
     c, error = config(), 0
     if not c.kapso_waba_id:
@@ -225,6 +238,7 @@ def main() -> None:
     a.add_argument("--port", type=int, default=8080)
     s.add_parser("doctor")
     s.add_parser("simulate")
+    s.add_parser("costs").add_argument("--days", type=int, default=7)
     s.add_parser("render-onboarding")
     s.add_parser("get-voice")
     s.add_parser("test-carousel").add_argument("phone")
@@ -239,5 +253,5 @@ def main() -> None:
         return
     if x.cmd == "simulate":
         logging.getLogger().setLevel(logging.WARNING)
-    raise SystemExit(asyncio.run({"doctor": _doctor, "simulate": _simulate, "get-voice": _get_voice, "render-onboarding": _render_onboarding, "register-webhook": _webhook,
+    raise SystemExit(asyncio.run({"doctor": _doctor, "costs": lambda: _costs(x.days), "simulate": _simulate, "get-voice": _get_voice, "render-onboarding": _render_onboarding, "register-webhook": _webhook,
                                   "test-carousel": lambda: _test_carousel(x.phone), "create-templates": lambda: _templates(x.handle)}[x.cmd]()))

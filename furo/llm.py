@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Protocol, TypeVar
+from typing import Any, Callable, Protocol, TypeVar
 
 from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, ValidationError
 
-from . import language
+from . import costs, language
 from .config import Config
 
 log = logging.getLogger(__name__)
@@ -30,13 +30,15 @@ class OpenAI:
     kept as stored responses at OpenAI, which is why reasoning travels back encrypted between calls.
     """
 
-    def __init__(self, cfg: Config):
+    def __init__(self, cfg: Config, save: Callable[[dict], None] | None = None):
         self.cfg = cfg
+        self.http = costs.Meter(save)  # logs the model, the tokens and the cost of every call
+        log.info("models: %s", ", ".join(f"{r}={getattr(cfg, f'{r}_model')} ({getattr(cfg, f'{r}_effort')})" for r in ("writer", "agent", "checker")))
 
     def chat(self, role: str, max_tokens: int = 2000) -> ChatOpenAI:
         base, headers = self.cfg.service("openai")
         return ChatOpenAI(model=getattr(self.cfg, f"{role}_model"), base_url=base, max_tokens=max_tokens + REASONING_HEADROOM, timeout=180,
-                          max_retries=2, use_responses_api=True, store=False, include=["reasoning.encrypted_content"],
+                          max_retries=2, http_async_client=self.http, use_responses_api=True, store=False, include=["reasoning.encrypted_content"],
                           reasoning={"effort": getattr(self.cfg, f"{role}_effort")}, api_key=headers.get("Authorization", "Bearer connector").removeprefix("Bearer "))
 
     async def structured(self, role: str, system: str, user: Any, kind: type[T], max_tokens: int = 2000) -> T:
@@ -44,7 +46,8 @@ class OpenAI:
         msgs: list[Any] = [("system", language.prompt(system)), HumanMessage(user)]
         for attempt in range(3):
             try:
-                r = await model.ainvoke(msgs)
+                with costs.step(role, kind.__name__):
+                    r = await model.ainvoke(msgs)
                 if r is not None:
                     return r  # type: ignore[return-value]
                 error = "No structured answer."

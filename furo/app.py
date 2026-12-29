@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from langgraph.store.sqlite.aio import AsyncSqliteStore
 
-from . import site
+from . import costs, site
 from .config import Config, config
 from .db import Database
 from .flows.core import Core, work
@@ -35,7 +35,8 @@ async def assemble(cfg: Config, *, llm=None, web=None, whatsapp=None, voice=None
     async with httpx.AsyncClient() as http, AsyncSqliteStore.from_conn_string(str(cfg.data_dir / "memory.db")) as store:
         await store.setup()
         try:
-            yield Core(cfg, Database(cfg.db), Memory(store), llm or OpenAI(cfg), web or News(cfg, http), whatsapp or WhatsApp(cfg, http), render, voice or Kokoro(cfg.voice_dir))
+            db = Database(cfg.db)
+            yield Core(cfg, db, Memory(store), llm or OpenAI(cfg, costs.save_to(db)), web or News(cfg, http), whatsapp or WhatsApp(cfg, http), render, voice or Kokoro(cfg.voice_dir))
         finally:
             await render.close()
 

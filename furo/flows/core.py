@@ -21,7 +21,7 @@ from ..agents.writer import Writer
 from ..agents import prompts
 from ..agents.podcaster import Podcaster
 from ..agents.reporter import Reporter
-from .. import interest, language, links, stories
+from .. import costs, interest, language, links, stories
 from ..config import Config
 from ..db import Database, now, iso, new_id
 from ..language import tr
@@ -143,6 +143,7 @@ class Core:
             return
         if not reader["active"] and t["kind"] != "incoming":
             return
+        costs.task(t["kind"], t["id"], reader["id"])
         language.use(reader["language"])  # everything below, agents included, speaks it
         d = t["data"]
         if t["kind"] == "incoming":
@@ -223,7 +224,8 @@ class Core:
     async def converse(self, reader: dict) -> None:
         agent = self._agents.get(language.current()) or self._agents.setdefault(language.current(), create_furo(self.llm.chat("agent"), self.memory.store))
         await interest.refresh(self.db, self.memory, reader["id"])
-        r, opened = await converse(agent, Context(reader["id"], self), self.db.conversation(reader["id"]))
+        with costs.step("agent", "Conversation"):
+            r, opened = await converse(agent, Context(reader["id"], self), self.db.conversation(reader["id"]))
         if any(p.startswith("/stories/") for p in opened):  # they talked about a story: that is interest too
             stories.mark_asked(self.db, reader["id"], [s["id"] for s in stories.activity(self.db, reader["id"]) if interest.path(s) in opened])
         text, urls = links.extract(r or tr("I got lost. Can you say it another way?", "Me perdi aqui. Pode dizer de outro jeito?"))
@@ -234,9 +236,10 @@ class Core:
     async def _read_image(self, e: Incoming) -> str:
         try:
             b, kind = await self.whatsapp.download(e.media)
-            r = await self.llm.chat("agent").ainvoke([HumanMessage([
-                {"type": "text", "text": prompts.TRANSCRIBE + (f"\n<message>\nCaption: {e.text}\n</message>" if e.text else "")},
-                {"type": "image_url", "image_url": {"url": f"data:{kind};base64,{base64.b64encode(b).decode()}"}}])])
+            with costs.step("agent", "ReadImage"):
+                r = await self.llm.chat("agent").ainvoke([HumanMessage([
+                    {"type": "text", "text": prompts.TRANSCRIBE + (f"\n<message>\nCaption: {e.text}\n</message>" if e.text else "")},
+                    {"type": "image_url", "image_url": {"url": f"data:{kind};base64,{base64.b64encode(b).decode()}"}}])])
             return str(r.text).strip()
         except Exception as ex:
             log.warning("image not read: %s", type(ex).__name__)
