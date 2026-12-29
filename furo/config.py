@@ -15,9 +15,9 @@ class Config(BaseSettings):
     # LLM: OpenAI directly. Effort: low, medium, high, xhigh or max (the model rejects none).
     openai_api_key: str = ""
     openai_base_url: str = ""
-    writer_model: str = "gpt-6.2-sol"
-    agent_model: str = "gpt-6.2-sol"
-    checker_model: str = "gpt-6.2-sol"
+    writer_model: str = "gpt-6-luna"
+    agent_model: str = "gpt-6-luna"
+    checker_model: str = "gpt-6-luna"
     writer_effort: str = "medium"
     agent_effort: str = "low"
     checker_effort: str = "medium"

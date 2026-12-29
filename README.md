@@ -58,7 +58,7 @@ All prompts are in `furo/agents/prompts.py`.
 
 **The page and what it learns.** `web/` is a Next.js site. It has no database: its server calls the Python API in `furo/site.py` with a shared secret. The page measures reading (active time, scroll, finished, games, source) and sends running totals. `furo/interest.py` turns that into a level per subject, by code: more, keep, less or avoid. An explicit request always wins, a level needs at least three stories, and opening nothing in a day counts as nothing. The Reporter uses the levels to choose stories. The agent sees them in `/memories/interests.md`, and every story the reader received is a file in `/memories/stories/` that it can open or grep.
 
-**The model.** Every written role uses `gpt-6.2-sol`, directly at OpenAI. The model and the reasoning effort of each role can be changed in `.env`.
+**The model.** Every written role uses `gpt-6-luna`, directly at OpenAI. The model and the reasoning effort of each role can be changed in `.env`.
 
 ## Run it locally
 
