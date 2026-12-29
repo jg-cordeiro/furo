@@ -36,7 +36,7 @@ def gap(before: str, after: str) -> Artwork:
     px = _fit(before + after, [(38, 100), (58, 84), (200, 68)])
     return Artwork(size="card", alt=f"{tr(*GAP)}: {before} (...) {after}", css=_BASE + f"""
 .h{{position:absolute;left:56px;right:300px;top:150px;font-size:{px}px;line-height:1.16}}
-.hole{{display:inline-block;width:2.1em;height:.86em;border-radius:99px;background:var(--milk);box-shadow:inset 0 0 0 7px var(--blue);vertical-align:-.12em}}
+.hole{{display:inline-block;width:2.1em;height:.86em;border-radius:99px;background:var(--milk);box-shadow:inset 0 0 0 7px var(--ink);vertical-align:-.12em}}
 .peek{{position:absolute;right:40px;bottom:40px;width:230px}}
 """, html=f'<div class="top"><div class="logo" data-logo="color"></div><span class="tag">{tr(*GAP)}</span></div>'
           f'<h1 class="h">{e(before)} <span class="hole"></span> {e(after)}</h1><div class="peek" data-peek="thinking"></div>')
@@ -52,9 +52,9 @@ def gap_reveal(sentence: str, source: str) -> Artwork:
           f'<h1 class="h">{e(sentence)}</h1><p class="f">{e(source)}</p><div class="peek" data-peek="you-called-it"></div>')
 
 
-def news(headline: str, outlet: str, color: str = "yolk") -> Artwork:
-    return Artwork(size="square", alt=f"{headline} ({outlet})", css=_BASE + f"#stage{{background:var(--{color})}}" + """
-.disc{position:absolute;width:900px;height:900px;border-radius:50%;right:-330px;bottom:-420px;background:var(--milk)}
+def news(headline: str, outlet: str, light: str = "first-light") -> Artwork:
+    return Artwork(size="square", alt=f"{headline} ({outlet})", css=_BASE + f"#stage{{background:var(--{light})}}" + """
+.disc{position:absolute;width:900px;height:900px;border-radius:50%;right:-330px;bottom:-420px;background:var(--glow)}
 .logo{position:absolute;left:72px;top:68px;width:200px}
 .h{position:absolute;left:72px;right:72px;top:230px;font-size:106px}
 .f{position:absolute;left:72px;bottom:76px;font:600 46px/1.1 var(--text)}
@@ -64,10 +64,11 @@ def news(headline: str, outlet: str, color: str = "yolk") -> Artwork:
 def fake_template() -> Artwork:
     """Square: WhatsApp crops wide pictures in the carousel."""
     return Artwork(size="square", alt=tr(*FAKE) + " {{letter}}: {{headline}}", css=_BASE + """
+#stage{background:var(--clear)}
 .top{left:72px;right:72px;top:68px}.logo{width:200px}.tag{font-size:46px}
 .box{position:absolute;left:60px;right:60px;top:210px;height:570px;background:var(--milk);border-radius:56px;padding:0 60px;display:flex;align-items:center}
 .box .h{font-size:92px}
-.letter{position:absolute;left:72px;bottom:64px;width:190px;height:190px;border-radius:50%;background:var(--blue);color:var(--milk);display:grid;place-items:center;font:800 116px/1 var(--display)}
+.letter{position:absolute;left:72px;bottom:64px;width:190px;height:190px;border-radius:50%;background:var(--ink);color:var(--air);display:grid;place-items:center;font:800 116px/1 var(--display)}
 .peek{position:absolute;right:72px;bottom:58px;width:200px}
 """, html=f'<div class="top"><div class="logo" data-logo="color"></div><span class="tag">{tr(*FAKE)}</span></div>'
           '<div class="box"><h1 class="h">{{headline}}</h1></div><div class="letter">{{letter}}</div><div class="peek" data-peek="thinking"></div>')
@@ -75,10 +76,11 @@ def fake_template() -> Artwork:
 
 def fake_reveal(letter: str, headline: str) -> Artwork:
     return Artwork(size="square", alt=f"{was_fake(letter)} {headline}", css=_BASE + """
+#stage{background:var(--clear)}
 .top{left:72px;right:72px;top:68px}.logo{width:200px}.tag{font-size:46px}
 .g{position:absolute;left:72px;top:220px;font:800 118px/1 var(--display);letter-spacing:-.03em}
 .box{position:absolute;left:60px;right:60px;bottom:60px;height:600px;background:var(--milk);border-radius:56px;padding:56px 60px;display:flex;flex-direction:column;justify-content:space-between}
-.stamp{align-self:flex-start;padding:16px 38px;border-radius:99px;background:var(--coral);font:800 62px/1 var(--display)}.box .h{font-size:86px}
+.stamp{align-self:flex-start;padding:16px 38px;border-radius:99px;background:var(--ink);color:var(--air);font:800 62px/1 var(--display)}.box .h{font-size:86px}
 """, html=f'<div class="top"><div class="logo" data-logo="color"></div><span class="tag">{tr(*FAKE)}</span></div>'
           f'<p class="g">{e(was_fake(letter))}</p><div class="box"><p class="stamp">{tr(*FALSE)}</p><h1 class="h">{e(headline)}</h1></div>')
 
@@ -89,6 +91,7 @@ SIGNS = {"true": "true-or-settled", "false": "false", "missing_context": "waitin
 
 def verdict(key: str, label: str, claim: str, source: str) -> Artwork:
     return Artwork(size="square", alt=f"{label}: {claim}. {source}", css=_BASE + f"""
+#stage{{background:var(--overcast)}}
 .q{{position:absolute;left:60px;right:60px;top:190px;font-size:{_fit(claim, [(70, 60), (110, 52), (300, 44)])}px;line-height:1.16;font-weight:550}}
 .box{{position:absolute;left:44px;right:44px;top:530px;height:270px;background:var(--milk);border-radius:44px;padding:0 48px;display:flex;align-items:center;gap:40px}}
 .sign{{width:130px;flex:none}}.box .h{{font-size:{_fit(label, [(8, 170), (12, 120), (30, 88)])}px}}

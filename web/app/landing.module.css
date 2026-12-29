@@ -1,18 +1,18 @@
-/* One question and one hole to fill. The sun rises behind it. */
+/* One question and one hole to fill. The light comes from behind Peek. */
 .landing { position: relative; isolation: isolate; min-height: 100svh; display: flex; flex-direction: column; align-items: center; padding: 28px 20px 40px; overflow: hidden; text-align: center; }
-.landing::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 58%; width: max(150vw, 120svh); aspect-ratio: 1; translate: -50%; border-radius: 50%; background: var(--yolk); }
+.landing::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 32%; width: min(130vw, 90svh); aspect-ratio: 1; translate: -50% -50%; background: radial-gradient(closest-side, var(--air) 25%, transparent); }
 .logo { width: clamp(112px, 12vw, 148px); height: auto; }
 .center { flex: 1; width: 100%; max-width: 46rem; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 0; }
 .peek { width: clamp(96px, 16svh, 152px); height: auto; margin-bottom: 24px; }
 .landing form { width: 100%; }
 .landing h1 { font: 800 clamp(2.25rem, 7vw, 4rem)/1.02 var(--display); letter-spacing: -.035em; text-wrap: balance; }
 
-.field { display: flex; gap: 8px; width: 100%; max-width: 38rem; margin: 36px auto 0; padding: 8px; border-radius: 99px; background: var(--milk); box-shadow: 0 0 0 6px var(--blue); }
-.field:focus-within { box-shadow: 0 0 0 6px var(--signal); }
+.field { display: flex; gap: 8px; width: 100%; max-width: 38rem; margin: 36px auto 0; padding: 8px; border-radius: 99px; background: var(--milk); box-shadow: 0 0 0 3px var(--ink); }
+.field:focus-within { box-shadow: 0 0 0 6px var(--ink); }
 .field input { flex: 1; min-width: 0; padding: 0 0 0 24px; border: 0; border-radius: 99px; background: none; color: inherit; font: 650 1.5rem/1 var(--text); letter-spacing: -.01em; outline: none; }
 .field input::placeholder { color: var(--ink); opacity: .6; font-weight: 450; }
-.field button, .chat { min-height: 60px; padding: 0 28px; border-radius: 99px; background: var(--signal); color: var(--milk); font-weight: 680; white-space: nowrap; }
-.field button:hover, .chat:hover { background: var(--ink); }
+.field button, .chat { min-height: 60px; padding: 0 28px; border-radius: 99px; background: var(--ink); color: var(--air); font-weight: 680; white-space: nowrap; }
+.field button:hover, .chat:hover { background: #1b1730; }
 .error { min-height: 1.6em; margin-top: 18px; font-weight: 650; }
 .note { max-width: 34rem; margin: 4px auto 0; font-size: 1rem; line-height: 1.5; text-wrap: pretty; }
 

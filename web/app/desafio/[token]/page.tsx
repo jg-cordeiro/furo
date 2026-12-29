@@ -20,7 +20,7 @@ export default async function ChallengePage({ params }: Props) {
   return (
     <main className="page" lang={t.locale}>
       <header className="top">
-        <img src="/logo.svg" alt="furo" width={112} height={62} />
+        <img src="/logo.svg" alt="furo" width={112} height={49} />
       </header>
       <h1>{t.fake}</h1>
       <Challenge token={token} language={story.language} />

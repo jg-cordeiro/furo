@@ -39,7 +39,7 @@ async def test_approves_and_measures(r):
 @pytest.mark.parametrize("html,expected", [
     (p("left:1100px;white-space:nowrap", "Olá Olá"), "leaves the image"),
     (p("font-size:18px"), "minimum is 30"),
-    (p("color:#A6D2FF"), "contrast"),
+    (p("color:#A9D2FF"), "contrast"),
     (p("opacity:.2"), "invisible"),
     (p("left:70px;top:70px"), "on top of"),
     (p("", "Olá") + '<p style="position:absolute;left:100px;top:310px;font-size:90px">Olá</p>', "overlap"),
@@ -48,8 +48,8 @@ async def test_approves_and_measures(r):
     ('<p style="font-size:90px;margin:200px">Olá</p>', "logo is missing"),
     (GOOD + '<div data-peek="rindo"></div>', "does not exist"),
     (f'{GOOD}<div style="position:absolute;left:100px;top:300px;width:60px;height:80px;overflow:hidden"><p style="font-size:90px">Olá</p></div>', "is cut"),
-    (p("") + '<div style="position:absolute;left:90px;top:300px;width:60px;height:120px;background:#FF8272;pointer-events:none"></div>', "is covered"),
-    (p("") + '<svg viewBox="0 0 10 10" style="position:absolute;left:90px;top:290px;width:120px"><circle cx="5" cy="5" r="5" fill="#FF8272"/></svg>', "is covered"),
+    (p("") + '<div style="position:absolute;left:90px;top:300px;width:60px;height:120px;background:#FF9277;pointer-events:none"></div>', "is covered"),
+    (p("") + '<svg viewBox="0 0 10 10" style="position:absolute;left:90px;top:290px;width:120px"><circle cx="5" cy="5" r="5" fill="#FF9277"/></svg>', "is covered"),
 ])
 async def test_rejects(r, html, expected):
     assert expected in await problems(r, html)

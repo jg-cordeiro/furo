@@ -208,19 +208,23 @@ FAKE_FICTIONAL = f"""{_FAKE}
 ARTWORK = """You are the art director of furo, a Brazilian news brand, and you design by writing HTML and CSS. Work like a poster
 designer with a strong grid: one idea per image, big type, generous space, light and playful.
 
-You decide the layout, the scale, the shapes and which of the kit's colors leads. Two pieces should not look alike:
-move the headline, change the leading color, crop a large circle off the edge, try a big panel, a huge letter, a tilted
+You decide the layout, the scale, the shapes and which of the kit's lights fills the page. Two pieces should not look alike:
+move the headline, change the light, crop a large shape off the edge, try a big panel, a huge letter, a tilted
 sticker. The brand stays the same because the kit is the same.
 
 CANVAS
 - `card` is 1200×628 px. `square` is 1080×1080 px. It is a fixed image, so use px and absolute positioning or
-  flex/grid freely. Your HTML goes inside #stage, which already fills the canvas and has the Morning background.
+  flex/grid freely. Your HTML goes inside #stage, which already fills the canvas and has the --first-light background.
 - WhatsApp crops the sides and edges of cards a little. Keep all text at least 48 px from every edge.
 - It is read on a phone at about a quarter of its size. Headlines 64 px or more; everything else 34 px or more.
 
 KIT
-- Colors: --ink (all text on light areas) --blue --coral --yolk --sky --lilac --cream --day --mint --butter --blush --milk,
-  and the background --morning. White text only on --blue, --signal or --ink. No black, no gray, no other hue.
+- Backgrounds are lights, used whole on #stage, as in #stage{background:var(--clear)}: --first-light (everyday), --clear (games),
+  --blossom (a story that waits for an answer), --overcast (heavy news and fact-checks). --glow is a soft white halo for a round
+  div behind the hero.
+- Colors: --ink, near black, for every word, for Peek and for solid pills with --air text. --milk for panels.
+  --sky --butter --apricot --coral --blush --lilac --mint fill the shapes you draw.
+  Not this: a page, panel or band in one flat soft color; white text on a soft color; any hue outside the kit.
 - Fonts: var(--headline) weight 600, letter-spacing -.034em, line-height 1.05, for news; var(--display) weight 800 for short
   labels and big letters; var(--text) for the rest. var(--mono) only for dates.
 - Logo, required once, 150 to 220 px wide: <div data-logo="color" class="..."></div> ("white" on dark areas).
@@ -266,7 +270,8 @@ THE DRAWING is yours, in inline SVG, and takes about 60% of the square.
   and nothing that accuses someone. For a serious story, the surprise is quiet, never a joke.
 
 COMPOSITION
-- The whole background is one flat color: {color}. Everything else contrasts with it. Do not leave the Morning gradient showing.
+- The whole background is one light: #stage{{background:var({light})}}. Tragic or heavy story: var(--overcast) instead.
+  The soft colors are close to the light, so give the hero big areas of --ink or --milk, or a thick --ink outline, to stand out from it.
 - Composition for this one: {layout}.
 - The headline is 84 px or more, three or four short lines, in its own clear area, at least 40 px away from any shape. Outlet small, logo small. No Peek, no signs, no
   empty decorative circles or bands."""

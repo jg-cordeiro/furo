@@ -31,7 +31,7 @@ LETTERS = "ABC"
 NEWS_TEXT = ("*Your news today.*", "*Suas notícias de hoje.*")
 QUESTION = ("Want more of which?", "Quer mais de qual?")
 MAX_NEWS = 3
-COVER_COLORS = ["yolk", "coral", "mint", "lilac", "sky", "blush"]
+COVER_LIGHTS = ["first-light", "clear", "blossom"]
 COVER_LAYOUTS = ["headline at the top left, the drawing rising from the bottom edge",
                  "headline at the bottom left, the drawing hanging from the top and bleeding off the right edge",
                  "headline in a column on the left, the drawing entering from the right edge at full height"]
@@ -255,13 +255,13 @@ async def _quiz(n: "Core", i: NewsItem, source: Source) -> dict | None:
 
 
 async def _covers(n: "Core", news: list[tuple[NewsItem, Source]]) -> list[Picture]:
-    """One drawing per story. Code deals the colors and the layouts, so two covers of the same carousel never look alike."""
-    colors, layouts = random.sample(COVER_COLORS, len(COVER_COLORS)), random.sample(COVER_LAYOUTS, len(COVER_LAYOUTS))
+    """One drawing per story. Code deals the lights and the layouts, so two covers of the same carousel never look alike."""
+    lights, layouts = random.sample(COVER_LIGHTS, len(COVER_LIGHTS)), random.sample(COVER_LAYOUTS, len(COVER_LAYOUTS))
 
     async def one(k: int, i: NewsItem, f: Source) -> Picture:
-        color = colors[k % len(colors)]
-        brief = prompts.NEWS_COVER.format(story="\n".join([i.headline, i.summary, *i.article]), color=f"--{color}", layout=layouts[k % len(layouts)])
-        pics, _, by_writer = await n.writer.design(brief, "square", [i.headline, f.outlet], ready_made.news(i.headline, f.outlet, color), review=True)
+        light = lights[k % len(lights)]
+        brief = prompts.NEWS_COVER.format(story="\n".join([i.headline, i.summary, *i.article]), light=f"--{light}", layout=layouts[k % len(layouts)])
+        pics, _, by_writer = await n.writer.design(brief, "square", [i.headline, f.outlet], ready_made.news(i.headline, f.outlet, light), review=True)
         log.info("cover ready (Writer's artwork: %s)", by_writer)
         return pics[0]
 

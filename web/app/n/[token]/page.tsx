@@ -29,7 +29,7 @@ export default async function StoryPage({ params }: Props) {
     <main className="page" lang={t.locale}>
       <Tracker token={token} words={story.article.join(" ").split(/\s+/).length} />
       <header className="top">
-        <img src="/logo.svg" alt="furo" width={112} height={62} />
+        <img src="/logo.svg" alt="furo" width={112} height={49} />
         <time dateTime={story.day}>{formatDay(story.day, t.locale)}</time>
       </header>
       <article id="article">

@@ -11,7 +11,7 @@ from PIL import Image
 from .engine import Renderer, svgs
 
 SIZE, FPS, SECONDS, MAX_BYTES = 512, 15, 2.4, 500_000
-_COLORS = ["#FF8272", "#FFCB45", "#74BDFF", "#AEEBCF", "#FFB9CB", "#DCCFFF"]
+_COLORS = ["#FF9277", "#FFE394", "#A9D2FF", "#BFECD6", "#FFB9CB", "#CBBBFF"]
 
 
 def _ease(t: float, a: float, b: float) -> float:
@@ -38,6 +38,7 @@ def _eyes(dx: float = 0, open_l: float = 1, open_r: float = 1, dy: float = 0) ->
 
 def _peek(eyes: str, x: float = 0, y: float = 0, rot: float = 0, squash: float = 0) -> str:
     body = re.search(r"<path[^>]*/>", svgs()["peek-hello"])[0]  # type: ignore[index]
+    body = body.replace("/>", ' stroke="#fff" stroke-width="7" stroke-linejoin="round" paint-order="stroke"/>')  # Ink vanishes on dark mode
     return (f'<g transform="translate({x:.2f} {y:.2f}) translate(0 44) rotate({rot:.2f}) scale({1 + squash:.3f} {1 - squash:.3f}) translate(0 -44)">'
             f"{body}{eyes}</g>")
 

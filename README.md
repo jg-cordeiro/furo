@@ -127,4 +127,4 @@ Once approved, fill in `TEMPLATE_FOLLOWUP`, `TEMPLATE_NEWS`, `TEMPLATE_WELCOME` 
 
 ## Look
 
-The **Morning** combination. The standard is in [`design.md`](design.md) and [`furo-brand-book-light.html`](furo-brand-book-light.html), with sample images in [`examples/`](examples). Fonts are under the SIL Open Font License, in `furo/render/assets/`.
+Ink words over five soft lights. The standard is in [`design.md`](design.md) and [`furo-brand-book.html`](furo-brand-book.html), with sample images in [`examples/`](examples). Fonts are under the SIL Open Font License, in `furo/render/assets/`.

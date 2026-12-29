@@ -1,17 +1,17 @@
 ---
 name: furo
-source: furo-brand-book-light.html
-combination: Morning
+source: furo-brand-book.html
 colors:
-  ink: "#1C1A5E"
-  blue: "#4F66FF"
-  signal: "#2F33DE"
-  coral: "#FF8272"
-  yolk: "#FFCB45"
-  sky: "#74BDFF"
-  lilac: "#DCCFFF"
-  cream: "#FFE7C4"
-  day: "#A6D2FF"
+  ink: "#16141F"
+  air: "#F8F9FC"
+  sky: "#A9D2FF"
+  butter: "#FFE394"
+  apricot: "#FFBE7D"
+  coral: "#FF9277"
+  blush: "#FFB9CB"
+  lilac: "#CBBBFF"
+  mint: "#BFECD6"
+  night: "#1B1730"
   milk: "#FFFFFF"
 typography:
   headline: { fontFamily: Literata, fontWeight: 600, letterSpacing: -0.034em, lineHeight: 1.05 }
@@ -23,7 +23,7 @@ rounded: { panel: 44px, pill: 9999px }
 
 # furo: design
 
-Padrão visual do projeto: a versão clara, na combinação **Morning** ("Four lights, cut like a sticker"), de [`furo-brand-book-light.html`](furo-brand-book-light.html). **Se os dois divergirem, vale o brand book.** O original, em preto, continua em [`furo-brand-book.html`](furo-brand-book.html) só como referência.
+Padrão visual do projeto, tirado de [`furo-brand-book.html`](furo-brand-book.html). **Se os dois divergirem, vale o brand book.** A versão clara e colorida, em [`furo-brand-book-light.html`](furo-brand-book-light.html), não é mais usada.
 
 O código usa as mesmas cores em [`furo/render/kit.css`](furo/render/kit.css), que é o kit dado ao Redator.
 
@@ -35,7 +35,7 @@ Salvo indicação, medidas em px valem para imagens de 1080 px de largura. Itens
 
 1. **Não há luz sem furo.** Nada de manchas soltas, cards de vidro, orbes ou brilhinhos.
 2. **A foto é verdadeira.** Real, creditada, sem tinta, filtro ou grão. Ela colore a página; a página nunca a colore.
-3. **Nada de preto.** O logo e o Peek carregam a cor. As palavras são Ink, um azul profundo.
+3. **Um sólido na luz suave.** Palavras, logo e Peek são sempre Ink, quase preto.
 
 **Sensação:** curioso, atento, direto, um pouco atrevido e breve. Um amigo esperto no café da manhã.
 
@@ -49,26 +49,24 @@ Salvo indicação, medidas em px valem para imagens de 1080 px de largura. Itens
 
 ```css
 :root {
-  --ink: #1C1A5E;   /* todas as palavras */
-  --coral: #FF8272; --yolk: #FFCB45; --sky: #74BDFF; --blue: #4F66FF;  /* f, u, r, o */
-  --day: #A6D2FF;   --lilac: #DCCFFF; --cream: #FFE7C4;                /* o campo */
-  --milk: #FFFFFF;  --signal: #2F33DE;
-  --mint: #AEEBCF;  --butter: #FFE27A; --blush: #FFB9CB;               /* apoio */
-  --morning: radial-gradient(85% 75% at 88% 0%, #DCCFFF, transparent 72%),
-             radial-gradient(95% 70% at 8% 104%, #FFE7C4, transparent 72%), #A6D2FF;
+  --ink: #16141F;  --air: #F8F9FC;  --milk: #FFFFFF;  --night: #1B1730;
+  --sky: #A9D2FF;  --butter: #FFE394;  --apricot: #FFBE7D;  --coral: #FF9277;
+  --blush: #FFB9CB;  --lilac: #CBBBFF;  --mint: #BFECD6;
 }
 ```
 
 | Cor | Papel |
 |---|---|
-| Ink | Todo texto sobre área clara |
-| Coral, Yolk, Sky, Blue | As quatro letras do logo, nessa ordem; formas de destaque |
-| Day, Lilac, Cream | O fundo Morning, sempre os três juntos |
-| Milk | Contorno de adesivo, painéis e texto sobre Blue, Signal ou Ink |
-| Mint, Butter, Blush | Apoio, com moderação |
+| Ink | Todas as palavras, o logo, o Peek, os botões e as pílulas |
+| Air | O ponto claro da luz e o texto sobre Ink ou Night |
+| Milk | Painéis e as marcas do Peek |
+| Sky, Butter, Apricot, Coral, Blush, Lilac, Mint | Só como luz, misturadas. Nunca um fundo chapado |
+| Night | A página Extra |
 
-- Sem preto e sem cinza.
-- Contraste mínimo, conferido por código: **4,5:1**, ou 3:1 a partir de 60 px.
+Só dentro de uma luz: Yolk `#FFC23A`, Flame `#FF5A36`, Plum `#4A2A5E`, Mist `#DCE3EC`, Fog `#EEF1F5`.
+
+- **Exceções do app:** os desenhos das capas e dos assuntos usam as cores suaves em formas, e o quiz do site usa Mint e Blush para certo e errado.
+- Contraste: o brand book pede 7:1. O código reprova abaixo de **4,5:1**, ou 3:1 a partir de 60 px.
 
 ## 3. Luz
 
@@ -82,9 +80,9 @@ Toda manhã o código tira as cores da foto principal, espalha a partir do furo,
 5. Comprimir a luminosidade para 0.875 a 0.975, mais clara perto do furo.
 6. Ampliar para o tamanho final e aplicar o grão. A foto original entra por cima, intacta.
 
-### As cinco luzes (brand book original)
+### As cinco luzes
 
-As peças feitas pelo código usam o fundo Morning. As luzes abaixo valem para as peças do brand book.
+No código são gradientes CSS sem grão (`--first-light`, `--clear`, `--blossom`, `--overcast`, `--extra`), aproximados da receita abaixo. As capas de notícia sorteiam entre as três primeiras; notícia pesada usa Overcast.
 
 | Luz | Quando |
 |---|---|
@@ -153,14 +151,14 @@ As quatro usam a SIL Open Font License. As versões completas, com todos os acen
 
 ### Logo
 - O "o" é primeiro uma letra. A cauda faz dele um balão de conversa e o furo é uma **abertura real**, que deixa ver a página.
-- **Morning:** f Coral, u Yolk, r Sky, o Blue. As letras se encostam, a cor se mistura onde se cruzam, e um contorno branco recorta tudo como adesivo.
-- **Branco**, liso, só sobre Blue, Signal ou Ink.
+- **Cor:** Ink em qualquer página clara, liso, sem contorno.
+- **Branco**, liso, só sobre Ink, Night ou Extra.
 - **O "o"** sozinho quando o nome já aparece; **Peek** em ícones pequenos e figurinhas.
 - **Respiro:** um furo de cada lado. **Mínimo:** 60 px na tela, 15 mm impresso. Nas peças, 150 a 220 px.
-- **Não** trocar a ordem das cores, inclinar, pôr sobre foto nem redesenhar.
+- **Não** contornar, preencher com cor, inclinar, pôr sobre foto nem redesenhar.
 
 ### Peek
-O mascote é o "o" acordado: **Blue, com duas marcas brancas** e contorno branco.
+O mascote é o "o" acordado: **Ink em qualquer luz, com duas marcas brancas**. Só as figurinhas levam contorno branco, porque o preto some no modo escuro do WhatsApp.
 
 - Sem globo ocular, boca, braços ou sobrancelhas. O comprimento e a curva das marcas fazem a atuação.
 - Olha para a história. Pode espiar o leitor, mas não encara.
@@ -288,7 +286,7 @@ Com `prefers-reduced-motion`, logo e luz ficam parados e o Peek só se move quan
 
 - [ ] A luz vem de um furo?
 - [ ] A foto é real, creditada e sem alteração? Nunca gere foto de notícia.
-- [ ] Só Ink nas palavras, ou branco sobre Blue?
+- [ ] Só Ink nas palavras, ou Air sobre Ink e Extra?
 - [ ] O texto respeita limites e tamanhos mínimos?
 - [ ] A fonte aparece?
 - [ ] Notícia pesada está sem Peek, nome, palpite e piada?

@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   title: "furo: seu jornaleiro no WhatsApp",
   description: "As notícias que importam para você, de manhã, no WhatsApp. E se receber algo estranho, encaminhe que o furo apura.",
 };
-export const viewport: Viewport = { themeColor: "#A6D2FF" };
+export const viewport: Viewport = { themeColor: "#A9D2FF" };
 
 export default function Layout({ children }: { children: ReactNode }) {
   return (
