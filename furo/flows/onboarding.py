@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 
 import httpx
 
-from .. import language
+from .. import interest, language
 from ..db import iso, now
 from ..language import tr
 from ..memory import EMPTY_PROFILE
@@ -202,8 +202,10 @@ async def _host(n: "Core", reader: dict) -> None:
         return await _finish(n, reader, tr(*FINISH))
     for s in t.interests:
         await n.memory.note_interest(id_, s)
+        interest.prefer(n.db, id_, s, "more")
     for s in t.avoid:
         await n.memory.note_avoid(id_, s)
+        interest.prefer(n.db, id_, s, "avoid")
     if t.next == "handoff":
         await n.converse(reader)  # Furo answers this one message; the reader stays in onboarding
         if t.interests or left <= 0:

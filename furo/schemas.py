@@ -237,6 +237,10 @@ class SpeechCheck(LLMOutput):
     unsupported: list[str] = Field(max_length=5, description="Factual statements that no source supports. Empty when there are none.")
 
 
+class WrittenLanguage(LLMOutput):
+    language: Literal["en", "pt", "other", "unclear"]
+
+
 class GroupPlan(LLMOutput):
     suitable: bool = Field(description="False when the subject itself is religion, health, sexual life, party politics or a crime, or when no story fits.")
     source: int = Field(description="Index of the story the group will talk about.")

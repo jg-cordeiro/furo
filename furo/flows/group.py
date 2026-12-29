@@ -5,8 +5,10 @@ inviting → open (the second person joined, or one waited a few minutes) → cl
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
+from collections import Counter
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
@@ -56,14 +58,24 @@ def request(n: "Core", topic: str, readers: list[str]) -> bool:
     return ok
 
 
+async def _speaks(n: "Core", reader: dict, code: str) -> bool:
+    """Everyone in a group shares a language. The setting starts in English and many people never change it, so what they write counts too."""
+    if reader["language"] != code:
+        return False
+    wrote = [m["text"][:300] for m in n.db.conversation(reader["id"], 40) if m["role"] == "reader" and not m["text"].startswith("[")]
+    return not wrote or await n.mediator.language(wrote[-10:]) in (code, "unclear")
+
+
 async def start(n: "Core", topic: str, readers: list[str], task: int) -> None:
     people = [r for r in map(n.db.by_id, readers) if r and r["active"] and n.db.window_open(r["id"])]
-    if len(people) < 2:
-        return log.info("group on %s not made: only %d people can be written to", topic, len(people))
-    language.use(people[0]["language"])
-    people = [r for r in people if r["language"] == people[0]["language"]]
-    if len(people) < 2:
-        return log.info("group on %s not made: the readers do not share a language", topic)
+    if not people:
+        return log.info("group on %s not made: nobody can be written to", topic)
+    code = Counter(r["language"] for r in people).most_common(1)[0][0]
+    language.use(code)
+    speaks = await asyncio.gather(*(_speaks(n, r, code) for r in people))
+    people = [r for r, ok in zip(people, speaks) if ok]
+    if len(people) < max(2, n.cfg.group_min_people):
+        return log.info("group on %s not made: only %d people can be written to in %s", topic, len(people), code)
     g = n.db.one("SELECT * FROM groups WHERE task=?", task)  # a retry never makes a second group
     if not g:
         sources = await n.reporter.about(topic)

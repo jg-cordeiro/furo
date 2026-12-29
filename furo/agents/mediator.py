@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from ..llm import LLM
-from ..schemas import GroupPlan, GroupSummary, MediatorTurn, Source
+from ..schemas import GroupPlan, GroupSummary, MediatorTurn, Source, WrittenLanguage
 from . import prompts
 
 
@@ -13,6 +13,10 @@ def transcript(messages: list[dict]) -> str:
 class Mediator:
     def __init__(self, llm: LLM):
         self.llm = llm
+
+    async def language(self, messages: list[str]) -> str:
+        listing = "\n".join(messages)
+        return (await self.llm.structured("agent", prompts.WRITTEN_LANGUAGE, f"<message>\n{listing}\n</message>", WrittenLanguage, 100)).language
 
     async def plan(self, topic: str, sources: list[Source]) -> GroupPlan:
         listing = "\n\n".join(f"[{i}] {s.as_text()}" for i, s in enumerate(sources))

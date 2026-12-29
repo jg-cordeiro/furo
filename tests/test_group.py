@@ -80,6 +80,17 @@ async def test_nobody_is_invited_outside_the_window_or_alone(g, drain):
     assert not g.groups.created and not g.whatsapp.sent
 
 
+async def test_everyone_in_a_group_shares_a_language(g, drain):
+    a, b, c, d = readers(g, "1", "2", "3", "4")
+    g.db.set_language(c, "en")  # another setting
+    g.db.say(d, "reader", "hey, what happened today?")  # the same setting, but writes in English
+    g.db.say(a, "reader", "o que houve hoje?")
+    g.reporter.llm.overrides[S.WrittenLanguage] = lambda u: S.WrittenLanguage(language="en" if "hey" in u else "pt")
+    group.request(g, "robôs", [a, b, c, d])
+    await drain(g)
+    assert {r["reader"] for r in g.db.all("SELECT reader FROM group_invites")} == {a, b}
+
+
 async def test_a_retry_neither_makes_another_group_nor_invites_twice(g, drain):
     ids = readers(g, "1", "2")
     await group.start(g, "robôs", ids, 7)

@@ -43,7 +43,7 @@ async def test_brings_the_largest_group_together(n):
 
 async def test_a_reader_invited_this_week_is_left_alone(n):
     n.community = FakeCommunity([])
-    ids = [reader(n, str(k), "foguetes") for k in range(3)]
+    ids = [reader(n, str(k), "foguetes") for k in range(2)]
     await community.sync(n)
     n.db.run("INSERT INTO group_invites(grp,reader,at) VALUES('g',?,?)", ids[0], iso(now()))
     assert await community.find(n) is None
@@ -67,6 +67,7 @@ async def test_pinecone_never_gets_a_phone(n):
 
 async def test_only_looks_on_its_own_when_turned_on(n):
     n.community = FakeCommunity([])
+    n.cfg.group_hour = -1
     n.tick()
     assert not n.db.one("SELECT 1 FROM tasks WHERE kind='group_match'")
     n.cfg.group_hour = 0
