@@ -43,8 +43,8 @@ class Config(BaseSettings):
     # Server
     public_url: str = "http://localhost:8080"
     tick_secret: str = ""
-    # Our pages. Without site_url the cards keep a "Me conta mais" button and the story is told in the conversation.
-    site_url: str = ""
+    # Our pages (web/)
+    site_url: str = "http://localhost:3000"
     site_secret: str = ""
     whatsapp_number: str = ""  # the number readers write to, for the way back from the page
     data_dir: Path = Path("data")

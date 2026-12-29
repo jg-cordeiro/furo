@@ -200,8 +200,6 @@ class Core:
             return await onboarding.button(self, reader, e)
         elif p[0] == "game" and len(p) == 3:
             return await edition.respond(self, reader, p[1], p[2])
-        elif p[0] == "news" and len(p) == 3:
-            return await edition.tell_more(self, reader, p[1], p[2])
         elif p[0] in ("like", "dislike") and len(p) == 2:
             return await edition.react(self, reader, p[1], "more" if p[0] == "like" else "less")
         elif p[0] == "play" and p[-1] in ("fake", "gap", "no"):

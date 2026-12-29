@@ -31,7 +31,7 @@ async def onboard(n, drain):
 async def test_welcome_interest_and_edition(n, drain):
     await onboard(n, drain)
     kinds = n.whatsapp.kinds()
-    assert kinds == ["sticker", "text", "buttons", "sticker", "image", "carousel", "buttons", "image", "image", "carousel"]
+    assert kinds == ["sticker", "text", "buttons", "sticker", "image", "carousel", "buttons", "image", "image", "carousel", "buttons"]
     assert "Na mosca" in n.whatsapp.sent[4][1][1]
     profile = await n.memory.read(reader(n)["id"], "/profile.md")
     assert "ciência" in profile and "espaço" in profile
@@ -42,7 +42,7 @@ async def test_welcome_interest_and_edition(n, drain):
     assert n.db.one("SELECT status FROM editions")["status"] == "sent"
     n.tick()
     await drain(n)
-    assert len(n.whatsapp.sent) == 10  # the same edition never goes out twice
+    assert len(n.whatsapp.sent) == 11  # the same edition never goes out twice
 
 
 async def play(n, drain):
@@ -57,18 +57,14 @@ async def play(n, drain):
 async def test_news_first_and_games_now_and_then(n, drain):
     await onboard(n, drain)
     r = reader(n)
-    e = n.db.one("SELECT * FROM editions")
-    says(n, "Me conta mais", "button", button=f"news:{e['id']}:0")
-    await drain(n)
-    assert "A Lumen vai abrir o código." in n.whatsapp.sent[-1][1][0] and "https://a.com/1" in n.whatsapp.sent[-1][1][0]
     invited = []
     for day in ("d2", "d3", "d4"):
         n.whatsapp.sent.clear()
         n.db.run("DELETE FROM seen")
         n.db.enqueue("edition", r["id"], {"day": day})
         await drain(n)
-        assert n.whatsapp.kinds()[0] == "carousel"
-        invited.append(n.whatsapp.kinds()[1:] == ["buttons"])
+        assert n.whatsapp.kinds() == ["carousel", "buttons"]  # one tap at the end, never two
+        invited.append(n.whatsapp.sent[1][1][1][0][0].startswith("play:"))
     assert invited == [False, True, False] and not n.db.one("SELECT * FROM games")
 
 
@@ -151,7 +147,7 @@ async def test_outside_window_holds_and_delivers_later(n, drain):
     assert n.whatsapp.sent == []
     says(n, "x", "button", button="open:x")
     await drain(n)
-    assert n.whatsapp.kinds() == ["carousel"]
+    assert n.whatsapp.kinds() == ["carousel", "buttons"]
 
 
 async def test_template_opens_the_day_outside_window(n, drain):
@@ -164,7 +160,7 @@ async def test_template_opens_the_day_outside_window(n, drain):
     assert n.whatsapp.kinds() == ["template_text"]
     says(n, "Ler agora", "button", button="open:news")
     await drain(n)
-    assert n.whatsapp.kinds() == ["template_text", "carousel"]
+    assert n.whatsapp.kinds() == ["template_text", "carousel", "buttons"]
 
 
 async def test_long_text_and_links_are_checked_without_asking(n, drain):

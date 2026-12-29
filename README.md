@@ -94,11 +94,11 @@ You need `fly` installed and logged in.
 
 ```bash
 cd web && npm install
-cp .env.example .env.local   # FURO_API_URL and SITE_SECRET
+cp .env.example .env.local   # FURO_API_URL, SITE_SECRET and WHATSAPP_NUMBER
 npm run dev
 ```
 
-On Vercel, set the root directory to `web` and fill in `FURO_API_URL` (the Sprite's URL) and `SITE_SECRET`. Then set `SITE_URL`, the same `SITE_SECRET` and `WHATSAPP_NUMBER` in the server's `.env` and deploy it again. While `SITE_URL` is empty, cards keep a “Me conta mais” button and the story is told in the conversation.
+On Vercel, set the root directory to `web` and fill in `FURO_API_URL` (the Sprite's URL), `SITE_SECRET` and `WHATSAPP_NUMBER`. The landing page is `/`, and its buttons open a chat with that number. Then set `SITE_URL`, the same `SITE_SECRET` and `WHATSAPP_NUMBER` in the server's `.env` and deploy it again.
 
 Opening a link does not reopen WhatsApp's 24-hour window. That is why the edition ends with a question answered in one tap.
 

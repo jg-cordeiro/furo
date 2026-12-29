@@ -1,0 +1,55 @@
+.hero { position: relative; min-height: 100svh; display: flex; flex-direction: column; padding: 24px var(--edge) 40px; overflow: hidden; isolation: isolate; }
+.hero, .topics, .check, .end { --edge: clamp(20px, 5vw, 72px); }
+.top img { width: clamp(116px, 13vw, 170px); height: auto; margin-left: -5px; }
+
+.game { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 28px 0 36px; }
+.headline { font: 600 clamp(3.25rem, min(14.5vw, 17svh), 10.5rem)/1.04 var(--headline); letter-spacing: -.04em; }
+.hole { display: inline-block; width: 2.25em; height: .8em; border-radius: 99px; background: var(--milk); box-shadow: inset 0 0 0 .07em var(--blue); vertical-align: -.08em; }
+.headline span:last-child { display: block; }
+.headline mark { background: none; padding: 0; animation: open .45s cubic-bezier(.2, .8, .2, 1); }
+.play { min-height: 7rem; margin-top: clamp(28px, 5svh, 48px); font-weight: 600; max-width: 34rem; }
+.options { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.options button { min-height: 52px; padding: 12px 24px; border-radius: 99px; background: var(--milk); font-weight: 680; }
+.options button:hover { background: var(--yolk); }
+
+/* The light comes from behind Peek. It opens when the reader plays: things open, nothing slides. */
+.sun { position: absolute; z-index: -1; right: -4.5rem; top: -6rem; width: min(64vw, 22rem); aspect-ratio: 1; border-radius: 50%; background: var(--yolk); transition: scale .8s cubic-bezier(.2, .8, .2, 1); }
+.sun img { position: absolute; left: 20%; top: 45%; width: 42%; height: auto; }
+.game[data-played="true"] .sun { scale: 1.12; }
+
+.pitch { max-width: 36rem; }
+.pitch h1 { font: 550 clamp(1.25rem, 1.7vw, 1.5rem)/1.4 var(--text); letter-spacing: -.01em; text-wrap: pretty; }
+.cta { display: inline-block; margin-top: 22px; padding: 18px 32px; border-radius: 99px; background: var(--signal); color: var(--milk); font-size: 1.1875rem; font-weight: 680; text-decoration: none; }
+.cta:hover { background: var(--ink); }
+
+.copy { max-width: 38rem; }
+.copy h2, .end h2 { font: 800 clamp(2.25rem, 5vw, 4rem)/1 var(--display); letter-spacing: -.035em; text-wrap: balance; }
+.copy p { margin-top: 20px; font-size: 1.1875rem; }
+
+.topics { padding: 96px 0 104px; background: var(--milk); }
+.topics .copy { margin-inline: var(--edge); }
+.reel { display: flex; gap: 16px; margin-top: 44px; padding: 4px var(--edge); overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var(--edge); list-style: none; }
+.reel li { flex: none; width: min(70vw, 22rem); scroll-snap-align: start; }
+.reel img { display: block; width: 100%; height: auto; border-radius: 28px; }
+
+.check { display: grid; gap: 48px; padding: 104px var(--edge); background: #eef1f5; }
+.check figure { margin: 0; }
+.check blockquote { margin: 0 0 0 auto; max-width: 28rem; padding: 20px 24px; border-radius: 24px 24px 6px 24px; background: var(--mint); font-size: 1.1875rem; line-height: 1.4; }
+.check figcaption { display: grid; grid-template-columns: auto 1fr; column-gap: 20px; align-items: center; margin-top: 28px; }
+.check figcaption img { width: clamp(64px, 9vw, 112px); height: auto; }
+.check strong { font: 600 clamp(4rem, 11vw, 8rem)/1 var(--headline); letter-spacing: -.04em; }
+.check figcaption span { grid-column: 1 / -1; margin-top: 12px; font-weight: 600; }
+
+.end { padding: 104px var(--edge) 56px; margin: 0; background: var(--yolk); font-size: 1rem; }
+.end h2 { max-width: 14ch; font-size: clamp(2.75rem, 8vw, 6.5rem); }
+.end p { max-width: 36rem; margin-top: 56px; }
+.end p + p { margin-top: 12px; }
+
+@media (min-width: 60rem) {
+  .headline { font-size: min(10.5vw, 19svh, 10.5rem); }
+  .sun { top: auto; width: min(48vw, 84svh); right: -4vw; bottom: -14vw; }
+  .sun img { left: 24%; top: 6%; width: 46%; }
+  .check { grid-template-columns: 1fr 1fr; align-items: center; gap: 8vw; }
+}
+@keyframes open { from { clip-path: inset(0 50%); } to { clip-path: inset(0); } }
+@media (prefers-reduced-motion: reduce) { .headline mark { animation: none; } .sun { transition: none; } }
