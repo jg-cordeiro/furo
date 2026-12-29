@@ -23,6 +23,7 @@ from ..agents import prompts
 from ..agents.podcaster import Podcaster
 from ..agents.reporter import Reporter
 from .. import costs, interest, language, links, stories
+from ..community import Community
 from ..config import Config
 from ..db import Database, now, iso, new_id
 from ..groups import Groups
@@ -39,12 +40,12 @@ log = logging.getLogger(__name__)
 PAUSE = 1.5  # seconds between two messages: WhatsApp may swap messages sent together
 
 class Core:
-    def __init__(self, cfg: Config, db: Database, memory: Memory, llm: LLM, web: News, whatsapp: WhatsApp, render: Renderer, voice: Voice, groups: Groups | None = None):
+    def __init__(self, cfg: Config, db: Database, memory: Memory, llm: LLM, web: News, whatsapp: WhatsApp, render: Renderer, voice: Voice, groups: Groups | None = None, community: Community | None = None):
         self.cfg, self.db, self.memory, self.llm, self.whatsapp, self.render = cfg, db, memory, llm, whatsapp, render
         self.reporter, self.checker = Reporter(llm, web), Checker(llm)
         self.writer, self.archivist = Writer(llm, render), Archivist(llm, memory, db)
         self.host = Host(llm)
-        self.mediator, self.groups = Mediator(llm), groups
+        self.mediator, self.groups, self.community = Mediator(llm), groups, community
         self.podcaster, self.voice = Podcaster(llm), voice
         self.wake = asyncio.Event()
         self._locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
@@ -135,6 +136,8 @@ class Core:
         for a in self.db.all("SELECT a.id,a.reader,a.checks FROM fact_checks a JOIN readers l ON l.id=a.reader "
                                   "WHERE a.status='open' AND l.active=1 AND a.next_check<=?", iso(now())):
             n["fact_checks"] += self.db.enqueue("recheck", a["reader"], {"id": a["id"]}, dedupe=f"recheck:{a['id']}:{a['checks']}")
+        if self.community and self.community.on and 0 <= self.cfg.group_hour <= local.hour:
+            self.db.enqueue("group_match", None, dedupe=f"group_match:{self.today()}")
         self.db.cleanup()
         self.wake.set()
         return n

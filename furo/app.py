@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse
 from langgraph.store.sqlite.aio import AsyncSqliteStore
 
 from . import costs, site
+from .community import Community
 from .config import Config, config
 from .db import Database
 from .flows import group
@@ -38,7 +39,7 @@ async def assemble(cfg: Config, *, llm=None, web=None, whatsapp=None, voice=None
         await store.setup()
         try:
             db = Database(cfg.db)
-            yield Core(cfg, db, Memory(store), llm or OpenAI(cfg, costs.save_to(db)), web or News(cfg, http), whatsapp or WhatsApp(cfg, http), render, voice or Kokoro(cfg.voice_dir), groups or Groups(cfg, http))
+            yield Core(cfg, db, Memory(store), llm or OpenAI(cfg, costs.save_to(db)), web or News(cfg, http), whatsapp or WhatsApp(cfg, http), render, voice or Kokoro(cfg.voice_dir), groups or Groups(cfg, http), Community(cfg, http))
         finally:
             await render.close()
 

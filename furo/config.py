@@ -44,6 +44,9 @@ class Config(BaseSettings):
     # WhatsApp groups (bridge/), on a number of their own
     groups_url: str = "http://127.0.0.1:8090"
     groups_secret: str = ""
+    group_hour: int = -1  # when furo looks for people to bring together, once a day. -1 = never on its own
+    group_min_people: int = 3
+    pinecone_api_key: str = ""
 
     # Server
     public_url: str = "http://localhost:8080"

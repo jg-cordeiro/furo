@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS preferences(
 CREATE TABLE IF NOT EXISTS groups(
   id TEXT PRIMARY KEY, task INTEGER UNIQUE NOT NULL, topic TEXT NOT NULL, question TEXT NOT NULL, opening TEXT NOT NULL, invite TEXT NOT NULL,
   language TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('inviting','open','closed')), closes TEXT, created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS interest_vectors(language TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY(language, id));
 CREATE TABLE IF NOT EXISTS group_invites(grp TEXT NOT NULL, reader TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY(grp, reader));
 CREATE TABLE IF NOT EXISTS group_people(grp TEXT NOT NULL, person TEXT NOT NULL, PRIMARY KEY(grp, person));
 CREATE TABLE IF NOT EXISTS group_messages(

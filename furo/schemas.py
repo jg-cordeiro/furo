@@ -238,6 +238,7 @@ class SpeechCheck(LLMOutput):
 
 
 class GroupPlan(LLMOutput):
+    suitable: bool = Field(description="False when the subject itself is religion, health, sexual life, party politics or a crime, or when no story fits.")
     source: int = Field(description="Index of the story the group will talk about.")
     news: str = Field(description="What happened, in one or two sentences with the outlet named. Only facts from that source.")
     question: str = Field(description="The question for the group, up to 120 characters.")

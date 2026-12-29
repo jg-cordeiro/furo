@@ -54,7 +54,7 @@ All prompts are in `furo/agents/prompts.py`.
 
 **The welcome.** Code owns the steps (`furo/flows/onboarding.py`) and the Host only decides what to ask. The pictures are ready-made; after editing `furo/render/onboarding.py`, run `uv run furo render-onboarding`.
 
-**The groups.** The Mediator suggests one move after each pause, and `furo/flows/group.py` limits how often furo may speak. Groups use a second number and an unofficial connection, with the risks described in [bridge/README.md](bridge/README.md).
+**The groups.** `furo/community.py` finds the readers: one embedding per interest (OpenAI), kept and searched in Pinecone, which never gets a phone or a message. `furo match-groups` shows who would be brought together. The Mediator suggests one move after each pause, and `furo/flows/group.py` limits how often furo may speak. Groups use a second number and an unofficial connection, with the risks described in [bridge/README.md](bridge/README.md).
 
 **The language.** `readers.language` is one setting per reader: `en` (default) or `pt`. The first message has a button to change it, and the reader can also ask in the conversation. `furo/language.py` applies it to each task: `prompt()` adds the output language to the end of every agent's system prompt, and `tr(english, portuguese)` picks our own texts, the pictures, the voices, the templates and the country of the news search. The page follows the language of the story (`web/lib/texts.ts`).
 

@@ -4,6 +4,7 @@
   furo doctor                 say what is missing, without showing keys
   furo simulate               talk in the terminal, without WhatsApp
   furo costs [--days 7]       what OpenAI cost, by day, model, step and task
+  furo match-groups [--send]  who Pinecone would bring together now, and invite them
   furo start-group TOPIC PHONES   invite these readers to a group about a subject
   furo render-onboarding      redraw the pictures a new reader gets
   furo get-voice              download the model that speaks the podcasts (350 MB)
@@ -216,6 +217,22 @@ async def _costs(days: int) -> int:
     return 0
 
 
+async def _match_groups(send: bool) -> int:
+    from . import community
+    from .app import assemble
+    if send:
+        from .db import Database
+        Database(config().db).enqueue("group_match", None)
+        print("Requested. If there are people in common, the invitations go out in a minute or two.")
+        return 0
+    async with assemble(config()) as n:
+        if await community.sync(n):
+            await asyncio.sleep(20)  # until the search sees what was saved
+        found = await community.find(n)
+        print(f"“{found[0]}” brings {len(found[1])} readers together: {', '.join(n.db.by_id(r)['name'] or r for r in found[1])}" if found else "Nobody to bring together now.")
+    return 0
+
+
 async def _start_group(topic: str, phones: list[str]) -> int:
     """Leaves the task in the queue: the running server does the rest."""
     from .db import Database
@@ -253,6 +270,7 @@ def main() -> None:
     s.add_parser("doctor")
     s.add_parser("simulate")
     s.add_parser("costs").add_argument("--days", type=int, default=7)
+    s.add_parser("match-groups").add_argument("--send", action="store_true", help="invite them, instead of only showing the match")
     g = s.add_parser("start-group")
     g.add_argument("topic")
     g.add_argument("phones", nargs="+")
@@ -270,5 +288,5 @@ def main() -> None:
         return
     if x.cmd == "simulate":
         logging.getLogger().setLevel(logging.WARNING)
-    raise SystemExit(asyncio.run({"doctor": _doctor, "start-group": lambda: _start_group(x.topic, x.phones), "costs": lambda: _costs(x.days), "simulate": _simulate, "get-voice": _get_voice, "render-onboarding": _render_onboarding, "register-webhook": _webhook,
+    raise SystemExit(asyncio.run({"doctor": _doctor, "match-groups": lambda: _match_groups(x.send), "start-group": lambda: _start_group(x.topic, x.phones), "costs": lambda: _costs(x.days), "simulate": _simulate, "get-voice": _get_voice, "render-onboarding": _render_onboarding, "register-webhook": _webhook,
                                   "test-carousel": lambda: _test_carousel(x.phone), "create-templates": lambda: _templates(x.handle)}[x.cmd]()))

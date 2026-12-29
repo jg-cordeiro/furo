@@ -10,7 +10,7 @@ import re
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
-from .. import language
+from .. import community, language
 from ..db import iso, now
 from ..language import tr
 from ..schemas import verdict_label
@@ -70,6 +70,8 @@ async def start(n: "Core", topic: str, readers: list[str], task: int) -> None:
         if not sources:
             return log.info("group on %s not made: no news about it", topic)
         plan = await n.mediator.plan(topic, sources)
+        if not plan.suitable:
+            return log.info("group on %s not made: not a subject for strangers", topic)
         source = sources[plan.source] if 0 <= plan.source < len(sources) else sources[0]
         if (await n.checker.check(plan.news, source)).result != "supports":
             return log.info("group on %s not made: the opening did not pass the Checker", topic)
@@ -192,8 +194,20 @@ async def close(n: "Core", g: dict) -> None:
     n.db.run("UPDATE groups SET status='closed' WHERE id=?", g["id"])
 
 
+async def match(n: "Core") -> None:
+    if await community.sync(n):  # what was just saved takes a moment to show up in the search
+        n.db.enqueue("group_match", None, after=now() + timedelta(seconds=30))
+    elif found := await community.find(n):
+        log.info("group: %d people in common", len(found[1]))
+        request(n, *found)
+    else:
+        log.info("group: nobody to bring together today")
+
+
 async def execute(n: "Core", t: dict) -> None:
     d = t["data"]
+    if t["kind"] == "group_match":
+        return await match(n)
     if t["kind"] == "group_start":
         return await start(n, d["topic"], d["readers"], t["id"])
     async with n.lock(d["group"]):  # one move at a time in each group

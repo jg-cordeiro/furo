@@ -24,7 +24,7 @@ class FakeGroups:
 def g(n, monkeypatch):
     n.groups = FakeGroups()
     monkeypatch.setattr(group, "PAUSE", 0)
-    n.reporter.llm.overrides[S.GroupPlan] = lambda u: S.GroupPlan(source=0, news="A Lumen vai abrir o código.", question="Todo robô devia ter código aberto?", name="Robôs abertos")
+    n.reporter.llm.overrides[S.GroupPlan] = lambda u: S.GroupPlan(suitable=True, source=0, news="A Lumen vai abrir o código.", question="Todo robô devia ter código aberto?", name="Robôs abertos")
     n.reporter.llm.overrides[S.GroupSummary] = lambda u: S.GroupSummary(text="Resumo.")
     return n
 
