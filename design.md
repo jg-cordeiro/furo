@@ -201,7 +201,7 @@ O Redator escreve HTML e CSS com o kit, e o código renderiza e mede. As capas e
 | Peça | Tamanho | Conteúdo |
 |---|---|---|
 | Manchete furada | 1200 × 628 | A manchete com um furo; depois, a manchete completa, a foto da história e a fonte |
-| Capa da notícia | 1190 × 700 (17:10) | A foto da história no furo, a manchete, o veículo e o crédito |
+| Capa da notícia | 1190 × 700 (17:10) | A foto da história no furo, a manchete e o veículo |
 | Qual é a falsa? | 1080 × 1080, três no carrossel | Rótulo do jogo, letra e manchete. O rótulo é obrigatório nos três: um print nunca pode parecer notícia |
 | Veredito | 1080 × 1080 | A afirmação entre aspas, o sinal, a palavra, o motivo, a fonte e a hora |
 | Assuntos das boas-vindas | 1080 × 1080 | Uma foto real, o nome do assunto e o crédito |
@@ -211,7 +211,7 @@ O Redator escreve HTML e CSS com o kit, e o código renderiza e mede. As capas e
 
 **Foto no furo.** A foto preenche o canto superior direito, sem respiro no topo nem na direita, e deixa um respiro embaixo (60 px na capa). O círculo é maior que a imagem e continua para fora dela, com o canto caindo dentro dele. A forma nunca é completada nem deformada: o lado esquerdo, o rabicho e a base aparecem inteiros. O rabicho do balão e o lado do texto continuam inteiros. O texto fica a pelo menos 28 px dela.
 
-**De onde vem a foto.** Da página da própria notícia: é a imagem que o veículo escolheu para compartilhar. O crédito é copiado da página; se ela não diz, sai "via" e o veículo. O Redator olha a foto antes e recusa ilustração, logo, montagem, imagem com texto, foto genérica e cena de sofrimento. Sem foto boa, a capa sai com luz e Peek; em notícia pesada, só com as palavras. As das boas-vindas estão em [`furo/render/assets/photos`](furo/render/assets/photos/README.md), com fonte e licença.
+**De onde vem a foto.** Da página da própria notícia: é a imagem que o veículo escolheu para compartilhar. A fonte da foto é o veículo, que já aparece na peça; não há linha de crédito para o fotógrafo. O Redator olha a foto antes e confia na escolha do veículo: foto de arquivo vale. Ele só recusa ilustração, logo, montagem, imagem com texto ou marca-d'água por cima, cena de sofrimento e foto que acuse alguém do que a notícia não diz. Sem foto boa, a capa sai com luz e Peek; em notícia pesada, só com as palavras. As das boas-vindas estão em [`furo/render/assets/photos`](furo/render/assets/photos/README.md), com fonte e licença.
 
 | Veredito | Sinal |
 |---|---|

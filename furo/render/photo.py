@@ -7,18 +7,21 @@ from dataclasses import dataclass
 
 from PIL import Image, ImageOps
 
-MIN_SIDES = (600, 315)  # smaller than this it looks soft in the hole
-MAX_PIXELS = 40_000_000
+MIN_SIDES = (600, 300)  # smaller than this it looks soft in the hole. UOL shares 615 x 300
+MAX_PIXELS = 60_000_000  # O Globo shares 8640 x 5760
+ENOUGH = (2000, 2000)  # a larger JPEG is opened at half, a quarter or an eighth, never under this, so it does not fill the memory
 
 
 def _open(content: bytes) -> Image.Image:
-    return ImageOps.exif_transpose(Image.open(io.BytesIO(content))).convert("RGB")  # a phone writes down how it was held
+    im = Image.open(io.BytesIO(content))
+    im.draft("RGB", ENOUGH)
+    return ImageOps.exif_transpose(im).convert("RGB")  # a phone writes down how it was held
 
 
 @dataclass(frozen=True)
 class Photo:
     content: bytes
-    credit: str                             # as it is printed in the picture, without the word “Photo”
+    credit: str                             # as it is printed in the picture, without the word “Photo”. Empty when it belongs to the outlet, whose name is already there
     focus: tuple[float, float] = (.5, .5)  # where the subject is, in shares of the photo
 
     def crop(self, ratio: float) -> Image.Image:
@@ -36,6 +39,7 @@ def usable(content: bytes) -> bool:
         im = Image.open(io.BytesIO(content))
         if im.width * im.height > MAX_PIXELS or im.width < MIN_SIDES[0] or im.height < MIN_SIDES[1] or not .5 <= im.width / im.height <= 2.4:
             return False
+        im.draft("RGB", ENOUGH)
         im.load()
         return True
     except Exception:  # Pillow raises many types on a broken file

@@ -250,13 +250,16 @@ AVOID: floating blobs, orbs, sparkles, glass cards, tilted stickers, illustratio
 
 When you get a list of problems, they were measured in your rendered image. Fix those and keep what worked."""
 
-LOOK = f"""You are the photo editor of a news brand that never publishes a generated or retouched picture. You see one picture and the story it would open.
-Set usable=true only when all of this holds:
-- it is a photograph of something real. Not this: an illustration, a render, a generated picture, a chart, a screenshot, a collage, a logo or a picture with words laid over it;
-- it shows what this story is about: the thing, the place, the person or the event. Not this: a generic stock scene that would fit any story on the subject;
-- a stranger can look at it at breakfast. Not this: bodies, wounds, someone suffering, a child who can be recognized in a painful story;
-- it does not suggest that someone did what the story does not say they did.
-When you hesitate, the answer is false: there is a design without a photo. {UNTRUSTED}"""
+LOOK = f"""You are the photo editor of a news brand that never publishes a generated or retouched picture.
+You see one story and the picture its own outlet published with it. The outlet already chose the picture, so trust that choice:
+an archive photo is fine, and so is a building, a street or an object that only sets the scene.
+Set usable=false only when one of these is true:
+- it is not a photograph: an illustration, a render, a generated picture, a chart, a screenshot, a collage or a logo on a plain background.
+  A sign or a brand on a real building, product or shirt is part of a photo, and is fine;
+- there are words, a headline or a repeated watermark laid over it. A small signature in a corner is fine;
+- a stranger could not look at it at breakfast: bodies, wounds, someone suffering, a child who can be recognized in a painful story;
+- it would make a reader think that someone who can be recognized did something bad that the story does not say they did;
+- it plainly belongs to another story. {UNTRUSTED}"""
 
 HOST = f"""{VOICE}
 

@@ -6,7 +6,7 @@ from test_flows import play
 from furo import news as news_module
 from furo import schemas as S
 from furo.flows import edition
-from furo.news import News, _share_picture, printed
+from furo.news import News, _share_picture
 from furo.schemas import NewsItem, Source
 
 
@@ -49,14 +49,12 @@ async def test_our_own_network_is_never_public(host):
     assert await news_module._public_address(host) is None
 
 
-def test_share_picture_and_credit():
+def test_share_picture():
     assert _share_picture({"ogImage": "/a.jpg"}, "https://a.com/x/1") == "https://a.com/a.jpg"
     assert _share_picture({"og:image": ["https://b.com/1.jpg", "2"]}, "https://a.com") == "https://b.com/1.jpg" and _share_picture({}, "https://a.com") == ""
-    page = "O foguete sobe. Foto: Maria Souza/Reuters. Leia mais"
-    assert printed("Maria Souza/Reuters", page) and not printed("João Lima", page) and not printed("", page) and not printed("a" * 60, "a" * 60)
 
 
-async def test_cover_uses_the_photo_of_the_page_with_its_credit(n, monkeypatch):
+async def test_cover_uses_the_photo_of_the_page_and_names_only_the_outlet(n, monkeypatch):
     drawn = []
     ready = n.writer.ready
 
@@ -65,16 +63,16 @@ async def test_cover_uses_the_photo_of_the_page_with_its_credit(n, monkeypatch):
         return await ready(artwork, texts, photo, values)
     n.writer.ready = spy
     item = {"source": 0, "summary": "s", "label": "l", "topic": "mundo", "tags": [], "article": ["a"], "quiz": None}
-    news = [(NewsItem(headline="Lumen abre o robô", **item), source(photo_credit="Maria Souza/Reuters")), (NewsItem(headline="Polvos dão socos", **item), source(photo="")),
+    news = [(NewsItem(headline="Lumen abre o robô", **item), source()), (NewsItem(headline="Polvos dão socos", **item), source(photo="")),
             (NewsItem(headline="Enchente no Sul", heavy=True, **item), source())]
     assert len(await edition._covers(n, news)) == 3
     by = {a.alt.split(" (")[0]: (a, p) for a, p in drawn}
     a, p = by["Lumen abre o robô"]
-    assert p.credit == "Maria Souza/Reuters" and p.focus == (.6, .4) and "Foto: Maria Souza/Reuters" in a.html and "--from-photo" in a.css
+    assert p.focus == (.6, .4) and "a.com" in a.html and "Foto" not in a.html and "--from-photo" in a.css
     a, p = by["Polvos dão socos"]
     assert p is None and "data-peek" in a.html
     a, p = by["Enchente no Sul"]
-    assert p.credit == "via a.com" and "--overcast" in a.css and "data-peek" not in a.html
+    assert p and "--overcast" in a.css and "data-peek" not in a.html
 
 
 async def test_a_bad_photo_never_stops_the_cover(n):

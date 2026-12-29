@@ -41,7 +41,6 @@ class Reading(LLMOutput):
     title: str = Field(default="", description="Faithful headline in the reader's language, up to 90 characters.")
     date: str = Field(default="", description="Publication date as written on the page, or empty.")
     happened: str = Field(default="", description="YYYY-MM-DD when the main event took place or was announced, only if the page lets you tell. Not the date of the page itself when it covers something older. Otherwise empty.")
-    photo_credit: str = Field(default="", description="Who took the main photo, copied exactly as the page prints it: photographer, agency or both, without the word “photo”. Empty when the page does not say.")
     excerpts: list[Excerpt] = Field(default_factory=list, max_length=8)
 
 
@@ -56,8 +55,7 @@ class Source(BaseModel):
     title: str
     date: str = ""
     happened: str = ""
-    photo: str = ""         # link to the photo the outlet shares the story with
-    photo_credit: str = ""  # only when it was found in the page
+    photo: str = ""  # link to the photo the outlet shares the story with
     excerpts: list[Excerpt]
 
     def as_text(self) -> str:
@@ -137,7 +135,7 @@ class Artwork(LLMOutput):
 
 class PhotoCheck(LLMOutput):
     shows: str = Field(description="What the photo shows, in the reader's language, up to 80 characters.")
-    reason: str = Field(description="One sentence: whether it is a real photo of what the story is about, and what stands against using it.")
+    reason: str = Field(description="One sentence: whether it is a real photo, and what stands against using it, if anything does.")
     usable: bool
     x: float = Field(description="Where the middle of the subject is, from 0 (left edge) to 1 (right edge).")
     y: float = Field(description="The same, from 0 (top edge) to 1 (bottom edge). For a person, the face.")

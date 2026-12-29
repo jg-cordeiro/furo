@@ -51,7 +51,7 @@ def _lines(text: str, chars: float) -> int:
 
 def _beside(text: str, height: int, width: int, steps: tuple[int, ...] = (104, 84, 78, 72, 62)) -> int | None:
     """The largest size at which the headline fits in the column beside the photo. None when no size does."""
-    return next((px for px in steps if max(map(len, text.split())) * .53 * px <= width and _lines(text, width / (.5 * px)) * px <= height), None)
+    return next((px for px in steps if max(map(len, text.split())) * .53 * px <= width and _lines(text, width / (.53 * px)) * px <= height), None)
 
 
 def _top(label: str) -> str:
@@ -59,10 +59,17 @@ def _top(label: str) -> str:
 
 
 def _credit(credit: str, width: int) -> tuple[str, int]:
-    """The line under the outlet, and how much height it takes from the headline when it needs a second row."""
+    """The line under the outlet, and how much height it takes from the headline. The outlet's own photo has no line: its name is already there."""
+    if not credit:
+        return "", -38
     text = f"{tr(*PHOTO)} {credit}"
     px = max(30, min(34, int(width / (.565 * len(text)))))
     return f'<p class="credit" style="font-size:{px}px">{e(text)}</p>', 0 if len(text) * .565 * px <= width else 38
+
+
+def _signed(outlet: str, width: int) -> str:
+    """The outlet under a photo. A long address gets smaller, so it never touches the hole."""
+    return f'<p style="font-size:{max(28, min(44, int(width / (.5 * len(outlet)))))}px">{e(outlet)}</p>'
 
 
 def gap(before: str, after: str) -> Artwork:
@@ -76,7 +83,7 @@ def gap(before: str, after: str) -> Artwork:
 
 
 def gap_reveal(sentence: str, source: str, credit: str | None = None) -> Artwork:
-    """With `credit`, there is a photo of the story. A long headline does not fit beside it."""
+    """With `credit`, which is empty when the photo belongs to the outlet, there is a photo of the story. A long headline does not fit beside it."""
     alt = f"{tr(*FULL)}: {sentence}. {source}"
     if credit is not None and (px := _beside(sentence, 385 - _credit(credit, 530)[1], 530, (104, 84, 78, 72))):
         return _story_card(sentence, source, credit, alt, px)
@@ -94,12 +101,12 @@ def _story_card(headline: str, outlet: str, credit: str, alt: str, px: int) -> A
 #stage{{background:var(--from-photo);--photo:580}}
 .h{{position:absolute;left:72px;width:530px;top:60px;font-size:{px}px}}
 .f{{position:absolute;left:72px;width:530px;bottom:50px;font:600 44px/1.1 var(--text)}}.credit{{margin-top:8px}}
-""", html=f'<h1 class="h">{e(headline)}</h1><div class="f"><p>{e(outlet)}</p>{_credit(credit, 530)[0]}</div>')
+""", html=f'<h1 class="h">{e(headline)}</h1><div class="f">{_signed(outlet, 530)}{_credit(credit, 530)[0]}</div>')
 
 
-def news(headline: str, outlet: str, light: str = "first-light", credit: str | None = None, shows: str = "") -> Artwork:
+def news(headline: str, outlet: str, light: str = "first-light", credit: str | None = None) -> Artwork:
     """Wide: the news cards have text, and then WhatsApp crops the picture to 17:10. Nothing important in the margin it cuts.
-    With `credit`, a real photo in the hole lights the page and goes all the way to the edges. Without one, Peek takes its place. Heavy news (`overcast`) has no Peek and no glow."""
+    With `credit`, which is empty when the photo belongs to the outlet, a real photo in the hole lights the page and goes all the way to the edges. Without one, Peek takes its place. Heavy news (`overcast`) has no Peek and no glow."""
     heavy, column = light == "overcast", 471
     if credit is None:
         width = 1010 if heavy else 600
@@ -113,11 +120,11 @@ def news(headline: str, outlet: str, light: str = "first-light", credit: str | N
 .peek{{right:84px;top:142px;width:396px}}
 """, html=f'<div class="logo" data-logo="color"></div><h1 class="h">{e(headline)}</h1><p class="f">{e(outlet)}</p>{peek}')
     line, extra = _credit(credit, column)
-    return Artwork(size="wide", alt=f"{headline} ({outlet}). {tr(*PHOTO)} {shows or credit}", css=_BASE + f"""
+    return Artwork(size="wide", alt=f"{headline} ({outlet})", css=_BASE + f"""
 #stage{{background:var(--{"overcast" if heavy else "from-photo"});--photo:640}}
 .h{{position:absolute;left:76px;width:{column}px;top:72px;font-size:{_beside(headline, 420 - extra, column) or 54}px}}
 .f{{position:absolute;left:76px;width:{column}px;bottom:64px;font:600 44px/1.1 var(--text)}}.credit{{margin-top:8px}}
-""", html=f'<h1 class="h">{e(headline)}</h1><div class="f"><p>{e(outlet)}</p>{line}</div>')
+""", html=f'<h1 class="h">{e(headline)}</h1><div class="f">{_signed(outlet, column)}{line}</div>')
 
 
 def fake_template() -> Artwork:

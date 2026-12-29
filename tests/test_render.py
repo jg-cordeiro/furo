@@ -153,6 +153,24 @@ async def test_the_photo_reaches_the_edge_untouched(r):
     assert all(min(im.getpixel((x, 690))) > 150 for x in (650, 900, 1180))  # and there is room under it
 
 
+def test_a_large_photo_is_opened_smaller_and_keeps_its_shape():
+    from io import BytesIO
+    from PIL import Image
+    out = BytesIO()
+    Image.new("RGB", (6000, 4000), (10, 120, 60)).save(out, "JPEG")
+    im = Photo(out.getvalue(), "").crop(1.5)
+    assert 2000 <= im.height <= 2100 and abs(im.width / im.height - 1.5) < .01
+
+
+async def test_long_texts_stay_clear_of_the_photo_and_of_each_other(r):
+    """Both came from real stories: the address touched the hole, and six lines of headline ran into the address."""
+    import re
+    a = ready_made.news("Inmet prevê janeiro mais quente no Brasil", "agenciabrasil.ebc.com.br", "clear", "")
+    assert int(re.search(r"\.h\{position.*?font-size:(\d+)px", a.css)[1]) == 78
+    assert 28 <= int(re.search(r'<p style="font-size:(\d+)px', a.html)[1]) <= 471 / (.49 * 24)
+    await r.render(a.html, a.css, a.size, allowed=[], required=["Inmet prevê janeiro mais quente no Brasil", "agenciabrasil.ebc.com.br"], photo=Photo((PHOTOS / "culture.jpg").read_bytes(), ""))
+
+
 def test_which_photos_are_usable():
     from io import BytesIO
     from PIL import Image
@@ -161,7 +179,7 @@ def test_which_photos_are_usable():
         out = BytesIO()
         Image.new("RGB", (w, h)).save(out, "JPEG")
         return out.getvalue()
-    assert usable(made(1200, 630)) and not usable(made(300, 200)) and not usable(made(2000, 400)) and not usable(b"<svg/>") and not usable(b"")
+    assert usable(made(1200, 630)) and usable(made(615, 300)) and usable(made(8640, 5760)) and not usable(made(300, 200)) and not usable(made(2000, 400)) and not usable(b"<svg/>") and not usable(b"")
 
 
 @pytest.mark.parametrize("key,label", [("true", "Verdade"), ("false", "Falso"), ("missing_context", "Fora de contexto"), ("unconfirmed", "Sem confirmação")])

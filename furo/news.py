@@ -46,12 +46,6 @@ class Hit:
     date: str = ""
 
 
-def printed(credit: str, page: str) -> bool:
-    """A photo credit is short, so it only has to be there, whole, and fit under the photo."""
-    c = _normal(credit)
-    return bool(c) and len(credit.strip()) <= 40 and f" {c} " in f" {_normal(page)} "
-
-
 @dataclass
 class Page:
     text: str

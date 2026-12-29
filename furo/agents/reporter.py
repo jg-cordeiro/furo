@@ -7,7 +7,7 @@ from datetime import date, timedelta
 
 from ..language import tr
 from ..llm import LLM
-from ..news import KNOWN_OUTLETS, Hit, News, known, outlet, printed, quote_exists
+from ..news import KNOWN_OUTLETS, Hit, News, known, outlet, quote_exists
 from ..schemas import Selection, Source, Reading, SearchPlan
 from . import prompts
 
@@ -44,7 +44,7 @@ class Reporter:
         if not l.useful or not good:
             return None
         return Source(url=a.url, outlet=outlet(a.url), title=l.title or a.title, date=l.date or a.date, happened=l.happened, excerpts=good,
-                      photo=found.photo, photo_credit=l.photo_credit.strip() if printed(l.photo_credit, page) else "")
+                      photo=found.photo)
 
     async def _read_many(self, hits: list[Hit], subject: str) -> list[Source]:
         r = await asyncio.gather(*(self.read(a, subject) for a in hits), return_exceptions=True)

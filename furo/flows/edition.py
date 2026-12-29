@@ -251,12 +251,13 @@ async def _quiz(n: "Core", i: NewsItem, source: Source) -> dict | None:
 
 
 async def _photo(n: "Core", source: Source, story: str) -> Photo | None:
-    """The photo of the story's own page, with its credit. Without a good one, the piece uses the design that needs none."""
+    """The photo of the story's own page. The outlet's name on the piece is its source. Without a good one, the piece uses the design that needs none."""
     if not n.cfg.story_photos or not source.photo:
         return None
     try:
         content = await n.reporter.web.photo(source.photo)
         if not content or not await asyncio.to_thread(usable, content):
+            log.info("photo of %s %s", source.outlet, "not usable" if content else "not downloaded")
             return None
         c = await n.writer.look(content, story)
     except Exception as ex:  # a photo is never worth losing the edition
@@ -265,7 +266,7 @@ async def _photo(n: "Core", source: Source, story: str) -> Photo | None:
     log.info("photo of %s %s: %s", source.outlet, "used" if c.usable else "refused", c.reason)
     if not c.usable:
         return None
-    return Photo(content, source.photo_credit or f"via {source.outlet}", (min(1, max(0, c.x)), min(1, max(0, c.y))))
+    return Photo(content, "", (min(1, max(0, c.x)), min(1, max(0, c.y))))
 
 
 async def _covers(n: "Core", news: list[tuple[NewsItem, Source]]) -> list[Picture]:
