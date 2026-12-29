@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hmac
 import json
+import time
 from typing import Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
@@ -10,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from . import stories
 from .db import iso, now
-from .flows import edition
+from .flows import edition, signup
 
 
 class Visit(BaseModel):
@@ -28,6 +29,11 @@ class Choice(BaseModel):
 
 class Feedback(BaseModel):
     value: Literal["more", "less"] | None
+
+
+class Signup(BaseModel):
+    phone: str = Field(max_length=30)
+    source: str = Field(default="", max_length=64)  # the visitor's address, kept only in memory
 
 
 def _authorized(req: Request) -> None:
@@ -122,5 +128,32 @@ async def answer_challenge(c: Choice, req: Request, s: dict = Depends(_story)):
     return _challenge_view(n, _challenge(n, s), s["reader"])
 
 
+signups = APIRouter(prefix="/api/signup", dependencies=[Depends(_authorized)])
+PER_HOUR = 10  # from the same address
+
+
+def _too_many(recent: dict[str, list[float]], source: str) -> bool:
+    limit = time.monotonic() - 3600
+    for k in [k for k, v in recent.items() if v[-1] < limit]:
+        del recent[k]
+    times = [t for t in recent.get(source, []) if t >= limit]
+    if len(times) >= PER_HOUR:
+        return True
+    recent[source] = [*times, time.monotonic()]
+    return False
+
+
+@signups.post("")
+async def sign_up(s: Signup, req: Request):
+    phone = signup.mobile(s.phone)
+    if not phone:
+        raise HTTPException(422)
+    if _too_many(req.app.state.signups, s.source):
+        raise HTTPException(429)
+    return {"status": await signup.invite(req.app.state.n, phone)}
+
+
 def mount(app: FastAPI) -> None:
+    app.state.signups = {}
+    app.include_router(signups)
     app.include_router(router)

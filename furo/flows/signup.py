@@ -1,0 +1,74 @@
+"""Someone left a phone number on the site. furo writes first, which Meta only allows with an approved template.
+
+Anyone can type anyone's number: one invitation a day per phone, a daily limit, and a "Não fui eu" button that stops everything.
+"""
+from __future__ import annotations
+
+import logging
+import re
+from typing import TYPE_CHECKING, Literal
+
+import httpx
+
+from ..db import iso, now
+from . import onboarding
+
+if TYPE_CHECKING:
+    from .core import Core
+
+log = logging.getLogger(__name__)
+
+# sent: look at WhatsApp. write: we could not start, the person has to. closed: not on ALLOWED_READERS.
+Outcome = Literal["sent", "write", "closed"]
+
+INVITATION = "Oi, eu sou o furo, seu jornaleiro no WhatsApp. Você deixou seu número no nosso site para receber notícias. Vamos começar?"
+INVITATION_BUTTONS = [("hi:start", "Vamos"), ("hi:no", "Não fui eu")]
+ALREADY = "Já estou por aqui. Suas notícias chegam de manhã, e você pode me chamar quando quiser."
+
+
+def mobile(raw: str) -> str | None:
+    """A Brazilian mobile number as 55 + area code + 9 digits, or None."""
+    d = "".join(c for c in raw if c.isdigit())
+    if len(d) == 13 and d.startswith("55"):
+        d = d[2:]
+    d = d.removeprefix("0")
+    return f"55{d}" if re.fullmatch(r"[1-9]{2}9\d{8}", d) else None
+
+
+def _spellings(phone: str) -> tuple[str, str]:
+    """WhatsApp still knows many Brazilian numbers without the ninth digit."""
+    return phone, phone[:4] + phone[5:]
+
+
+async def invite(n: "Core", phone: str) -> Outcome:
+    spellings = _spellings(phone)
+    if n.cfg.allowed_phones and not n.cfg.allowed_phones.intersection(spellings):
+        return "closed"
+    reader = n.db.one("SELECT * FROM readers WHERE phone IN (?,?)", *spellings)
+    if reader and not reader["active"]:
+        return "write"  # they asked us to stop: only they can undo it
+    in_window = bool(reader and n.db.window_open(reader["id"]))
+    if not in_window and not n.cfg.template_welcome:
+        return "write"
+    day = n.today()
+    key = f"invite:{day}:{phone}"
+    if n.db.one("SELECT COUNT(*) c FROM events WHERE key LIKE ?", f"invite:{day}:%")["c"] >= n.cfg.daily_invitations:
+        log.warning("daily limit of invitations reached")
+        return "write"
+    if not n.db.run("INSERT OR IGNORE INTO events(key,at) VALUES(?,?)", key, iso(now())).rowcount:
+        return "sent"
+    try:
+        if in_window:
+            await (onboarding.start(n, reader) if onboarding.waiting(n, reader["id"]) else n.tell(reader, ALREADY))
+            return "sent"
+        r = await n.whatsapp.template_text(phone, n.cfg.template_welcome, [], *(id_ for id_, _ in INVITATION_BUTTONS))
+    except httpx.HTTPError as ex:
+        log.warning("invitation not sent: %s", type(ex).__name__)
+        n.db.run("DELETE FROM events WHERE key=?", key)
+        return "write"
+    if not reader:
+        # their answer will come from this id, not always the number they typed
+        contact = (r.get("contacts") or [{}])[0].get("wa_id")
+        reader, _ = n.db.reader(contact or phone)
+    n.db.say(reader["id"], "furo", INVITATION)
+    return "sent"

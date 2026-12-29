@@ -5,15 +5,19 @@ import type { Story } from "./types";
 const TOKEN = /^[\w-]{20,64}$/;
 
 /** Calls the Python server. The secret stays here, on the server side. */
-export async function callFuro(token: string, path = "", init: RequestInit = {}): Promise<Response> {
-  if (!TOKEN.test(token)) return new Response(null, { status: 404 });
+export async function callApi(path: string, init: RequestInit = {}): Promise<Response> {
   const base = (process.env.FURO_API_URL ?? "").replace(/\/$/, "");
-  return fetch(`${base}/api/stories/${token}${path}`, {
+  return fetch(`${base}/api${path}`, {
     ...init,
     cache: "no-store",
     headers: { "content-type": "application/json", authorization: `Bearer ${process.env.SITE_SECRET ?? ""}` },
     signal: AbortSignal.timeout(20_000), // the Sprite may be waking up
   });
+}
+
+export async function callFuro(token: string, path = "", init: RequestInit = {}): Promise<Response> {
+  if (!TOKEN.test(token)) return new Response(null, { status: 404 });
+  return callApi(`/stories/${token}${path}`, init);
 }
 
 export const getStory = cache(async (token: string): Promise<Story | null> => {

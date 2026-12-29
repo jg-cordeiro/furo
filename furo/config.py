@@ -38,6 +38,8 @@ class Config(BaseSettings):
     template_fake: str = ""
     template_followup: str = ""
     template_news: str = ""
+    template_welcome: str = ""  # the first message to who left a number on the site
+    daily_invitations: int = 200
     template_language: str = "pt_BR"
 
     # Server

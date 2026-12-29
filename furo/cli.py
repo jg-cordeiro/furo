@@ -40,6 +40,8 @@ async def _doctor() -> int:
     line("SITE_URL", c.site_url.startswith("https://"), "the cards link to it, so it must be the public https address of the site")
     line("SITE_SECRET", bool(c.site_secret), "use the same value in the site")
     line("WHATSAPP_NUMBER", bool(c.whatsapp_number), "without it the page has no way back to WhatsApp")
+    if not c.template_welcome:
+        print("info  TEMPLATE_WELCOME is empty: who leaves a number on the site is asked to write first")
     from .render import Renderer, ready_made
     r = Renderer()
     try:
@@ -156,6 +158,7 @@ async def _render_onboarding() -> int:
 
 
 def template_bodies(handle: str | None) -> list[dict]:
+    from .flows import signup
     out = [{"name": "furo_followup", "language": "pt_BR", "category": "UTILITY", "components": [
         {"type": "BODY", "text": "Você pediu para eu apurar: {{1}}. Agora tenho uma resposta. Toque para ver.",
          "example": {"body_text": [["O aeroporto vai fechar até sexta-feira"]]}},
@@ -163,7 +166,10 @@ def template_bodies(handle: str | None) -> list[dict]:
         {"name": "furo_news", "language": "pt_BR", "category": "MARKETING", "components": [
             {"type": "BODY", "text": "Suas notícias de hoje chegaram. A primeira: {{1}}. Toque para ler.",
              "example": {"body_text": [["Hubble vê estrela roubar a atmosfera de um planeta"]]}},
-            {"type": "BUTTONS", "buttons": [{"type": "QUICK_REPLY", "text": "Ler agora"}]}]}]
+            {"type": "BUTTONS", "buttons": [{"type": "QUICK_REPLY", "text": "Ler agora"}]}]},
+        {"name": "furo_welcome", "language": "pt_BR", "category": "MARKETING", "components": [
+            {"type": "BODY", "text": signup.INVITATION},
+            {"type": "BUTTONS", "buttons": [{"type": "QUICK_REPLY", "text": t} for _, t in signup.INVITATION_BUTTONS]}]}]
     if handle:
         out.append({"name": "furo_spot_the_fake", "language": "pt_BR", "category": "MARKETING", "components": [
             {"type": "BODY", "text": "Qual é a falsa? Duas são verdade, uma não. Passe os cartões e toque na mentira."},
@@ -185,7 +191,7 @@ async def _templates(handle: str | None) -> int:
             print(f"{t['name']}: {r.json().get('status', 'sent') if r.is_success else f'refused ({r.status_code}) {r.text[:400]}'}")
     if not handle:
         print("furo_spot_the_fake was not created: Meta requires a sample image. See Templates in the README.")
-    print("Once approved, set TEMPLATE_FOLLOWUP=furo_followup, TEMPLATE_NEWS=furo_news and TEMPLATE_FAKE=furo_spot_the_fake in .env.")
+    print("Once approved, set TEMPLATE_FOLLOWUP=furo_followup, TEMPLATE_NEWS=furo_news, TEMPLATE_WELCOME=furo_welcome and TEMPLATE_FAKE=furo_spot_the_fake in .env.")
     return int(error)
 
 

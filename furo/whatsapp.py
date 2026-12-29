@@ -153,10 +153,11 @@ class WhatsApp:
             for n, c in enumerate(cards)]})
         return await self._template(phone, name, comps)
 
-    async def template_text(self, phone: str, name: str, body: list[str], button: str | None = None) -> dict:
-        comps: list[dict] = [{"type": "body", "parameters": [{"type": "text", "text": t} for t in body]}]
-        if button:
-            comps.append({"type": "button", "sub_type": "quick_reply", "index": "0", "parameters": [{"type": "payload", "payload": button}]})
+    async def template_text(self, phone: str, name: str, body: list[str], *buttons: str) -> dict:
+        """`buttons` are the ids that come back when each button is tapped."""
+        comps: list[dict] = [{"type": "body", "parameters": [{"type": "text", "text": t} for t in body]}] if body else []
+        comps += [{"type": "button", "sub_type": "quick_reply", "index": str(i), "parameters": [{"type": "payload", "payload": b}]}
+                  for i, b in enumerate(buttons)]
         return await self._template(phone, name, comps)
 
     async def _template(self, phone: str, name: str, comps: list[dict]) -> dict:

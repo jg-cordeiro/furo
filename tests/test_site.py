@@ -1,5 +1,6 @@
 import time
 
+import httpx
 import pytest
 from conftest import FakeLLM, FakeWeb, FakeWhatsApp
 from fastapi.testclient import TestClient
@@ -9,6 +10,8 @@ from test_flows import onboard, reader, says
 
 from furo import interest, stories
 from furo.app import create_app
+from furo.flows import signup
+from furo.whatsapp import Incoming
 
 AUTH = {"authorization": "Bearer site"}
 
@@ -149,3 +152,51 @@ def test_challenge_is_made_after_the_first_visit(cli):
     assert d["status"] == "ready" and len(d["headlines"]) == 3 and d["result"] is None and "fake" not in str(d)
     r = cli.post(f"{url}/challenge", json={"choice": 0}, headers=AUTH).json()["result"]
     assert r["items"][r["correct_index"]]["fake"] and r["score"]["played"] == 1
+
+
+def test_mobile():
+    for raw in ("(83) 99999-0000", "+55 83 99999-0000", "083999990000", "5583999990000"):
+        assert signup.mobile(raw) == "5583999990000"
+    for raw in ("", "99999-0000", "(83) 3333-0000", "+1 415 555 0100", "00 99999-0000"):
+        assert signup.mobile(raw) is None
+
+
+async def test_number_left_on_the_site_starts_the_welcome(n, drain):
+    phone = "5583999990000"
+    assert await signup.invite(n, phone) == "write" and not n.whatsapp.sent  # no template: only they can start
+    n.cfg.template_welcome = "furo_welcome"
+    assert await signup.invite(n, phone) == "sent" and await signup.invite(n, phone) == "sent"
+    assert [(k, a) for k, a, _ in n.whatsapp.sent] == [("template_text", ("furo_welcome", [], "hi:start", "hi:no"))]  # once a day
+    assert not n.tick()["editions"]
+    n.receive(Incoming(phone=phone, id="a", kind="button", text="Vamos", button="hi:start"), "a")
+    await drain(n)
+    assert n.whatsapp.sent[-1][1][1][0][0] == "hi:demo:0" and n.db.one("SELECT COUNT(*) c FROM readers")["c"] == 1
+    n.receive(Incoming(phone=phone, id="b", kind="button", text="Não fui eu", button="hi:no"), "b")
+    await drain(n)
+    n.db.run("DELETE FROM events")
+    assert await signup.invite(n, phone) == "write"  # whoever said no is never invited again
+    n.cfg.daily_invitations = 0
+    assert await signup.invite(n, "5583988880000") == "write"
+
+
+async def test_signup_uses_the_id_whatsapp_knows(n, monkeypatch):
+    async def template(*a):
+        return {"contacts": [{"wa_id": "558399990000"}]}
+    n.cfg.template_welcome = "furo_welcome"
+    monkeypatch.setattr(n.whatsapp, "template_text", template, raising=False)
+    assert await signup.invite(n, "5583999990000") == "sent"
+    assert n.db.one("SELECT phone FROM readers")["phone"] == "558399990000"
+
+    async def refused(*a):
+        raise httpx.ConnectError("down")
+    monkeypatch.setattr(n.whatsapp, "template_text", refused, raising=False)
+    assert await signup.invite(n, "5583988880000") == "write"
+    assert not n.db.one("SELECT 1 FROM events WHERE key LIKE '%5583988880000'")  # they can try again
+    n.cfg.__dict__["allowed_phones"] = {"5511"}
+    assert await signup.invite(n, "5583977770000") == "closed"
+
+
+def test_signup_api(cli):
+    ask = lambda phone, **k: cli.post("/api/signup", json={"phone": phone, "source": "1.1.1.1"}, **k).status_code
+    assert ask("83999990000") == 401 and ask("123", headers=AUTH) == 422
+    assert [ask("83999990000", headers=AUTH) for _ in range(11)] == [200] * 10 + [429]

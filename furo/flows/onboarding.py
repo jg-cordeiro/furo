@@ -89,6 +89,11 @@ def pending(n: "Core", reader: str) -> bool:
     return bool(r and r["onboarding_status"] == "pending")
 
 
+def waiting(n: "Core", reader: str) -> bool:
+    """The welcome has not started yet."""
+    return pending(n, reader) and not _row(n, reader)
+
+
 async def start(n: "Core", reader: dict) -> None:
     if await _sticker(n, reader, "hello"):
         await n.whatsapp.text(reader["phone"], HELLO)
@@ -114,6 +119,11 @@ async def message(n: "Core", reader: dict, text: str) -> None:
 async def button(n: "Core", reader: dict, e: Incoming) -> None:
     _, kind, value = (e.button.split(":", 2) + ["", ""])[:3]
     r = _row(n, reader["id"])
+    if kind == "no":  # someone typed this number on the site by mistake
+        n.db.run("UPDATE readers SET active=0 WHERE id=?", reader["id"])
+        return await n.tell(reader, "Desculpe o engano. Não mando mais nada.")
+    if kind == "start":
+        return await (start(n, reader) if waiting(n, reader["id"]) else n.tell(reader, "Já começamos. Me diga por texto o que você quer."))
     if kind == "demo" and value.isdigit():
         if not r or r["step"] != "demo":
             return await n.tell(reader, "Essa você já respondeu. Vale a primeira.")

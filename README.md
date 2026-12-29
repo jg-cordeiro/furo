@@ -98,7 +98,7 @@ cp .env.example .env.local   # FURO_API_URL, SITE_SECRET and WHATSAPP_NUMBER
 npm run dev
 ```
 
-On Vercel, set the root directory to `web` and fill in `FURO_API_URL` (the Sprite's URL), `SITE_SECRET` and `WHATSAPP_NUMBER`. The landing page is `/`, and its buttons open a chat with that number. Then set `SITE_URL`, the same `SITE_SECRET` and `WHATSAPP_NUMBER` in the server's `.env` and deploy it again.
+On Vercel, set the root directory to `web` and fill in `FURO_API_URL` (the Sprite's URL), `SITE_SECRET` and `WHATSAPP_NUMBER`. The landing page is `/`: people leave their phone number and furo writes first. That needs `TEMPLATE_WELCOME` (see Templates). Without it, the page asks them to write to `WHATSAPP_NUMBER`. Then set `SITE_URL`, the same `SITE_SECRET` and `WHATSAPP_NUMBER` in the server's `.env` and deploy it again.
 
 Opening a link does not reopen WhatsApp's 24-hour window. That is why the edition ends with a question answered in one tap.
 
@@ -107,13 +107,13 @@ Opening a link does not reopen WhatsApp's 24-hour window. That is why the editio
 After 24 hours of silence, Meta only lets furo start a conversation with an approved template, which requires your own number. Without one, furo holds the edition and delivers it when you write.
 
 ```bash
-uv run furo create-templates                  # creates furo_followup and furo_news
+uv run furo create-templates                  # creates furo_followup, furo_news and furo_welcome
 uv run furo create-templates --handle "4::…"  # also creates furo_spot_the_fake, the carousel
 ```
 
 `--handle` is the sample image, obtained from [Meta's upload API](https://developers.facebook.com/docs/graph-api/guides/upload). You can also create `furo_spot_the_fake` in the dashboard: marketing category, a body without variables, and three cards, each with an image and one quick-reply button.
 
-Once approved, fill in `TEMPLATE_FOLLOWUP`, `TEMPLATE_NEWS` and `TEMPLATE_FAKE`.
+Once approved, fill in `TEMPLATE_FOLLOWUP`, `TEMPLATE_NEWS`, `TEMPLATE_WELCOME` and `TEMPLATE_FAKE`.
 
 ## Look
 
