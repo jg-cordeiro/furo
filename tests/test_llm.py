@@ -12,7 +12,7 @@ from furo.llm import REASONING_HEADROOM, OpenAI
 
 
 def answer(text):
-    return {"id": "r", "object": "response", "created_at": 1, "model": "gpt-6.2-sol", "status": "completed", "parallel_tool_calls": True,
+    return {"id": "r", "object": "response", "created_at": 1, "model": "gpt-6-luna", "status": "completed", "parallel_tool_calls": True,
             "tool_choice": "auto", "tools": [], "output": [{"type": "reasoning", "id": "rs", "summary": []}, {
                 "type": "message", "id": "m", "role": "assistant", "status": "completed",
                 "content": [{"type": "output_text", "text": text, "annotations": []}]}]}
@@ -53,7 +53,7 @@ async def test_structured_request(api):
     assert r.result == "supports" and len(seen) == 2 and "broke the schema" in json.dumps(seen[1][2])
     url, auth, d = seen[0]
     assert (url, auth) == ("/v1/responses", "Bearer key")
-    assert d["model"] == "gpt-6.2-sol" and d["reasoning"] == {"effort": "medium"} and d["store"] is False
+    assert d["model"] == "gpt-6-luna" and d["reasoning"] == {"effort": "medium"} and d["store"] is False
     assert d["max_output_tokens"] == 500 + REASONING_HEADROOM and "temperature" not in d
     assert d["text"]["format"]["type"] == "json_schema" and d["text"]["format"]["strict"] is True
 
