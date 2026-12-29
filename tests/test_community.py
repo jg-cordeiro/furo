@@ -84,3 +84,26 @@ async def test_saves_first_and_matches_after(n):
     assert not n.db.one("SELECT 1 FROM tasks WHERE kind='group_start'")
     await group.match(n)
     assert n.db.one("SELECT 1 FROM tasks WHERE kind='group_start'")
+
+
+async def test_goes_through_the_connector_without_a_key(cfg, monkeypatch):
+    import httpx
+    seen = []
+
+    def answer(req):
+        seen.append(req)
+        if req.url.path.endswith("/embeddings"):
+            return httpx.Response(200, json={"data": [{"embedding": [1.0]}]})
+        return httpx.Response(200, json={"indexes": [{"name": community.INDEX, "host": "x.pinecone.io", "status": {"ready": True}}]})
+    monkeypatch.setattr("furo.config._connector", lambda name: "http://sprite.internal/pc" if name == "pinecone" else None)
+    cfg.openai_api_key = "o"
+    async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as h:
+        c = community.Community(cfg, h)
+        assert c.on
+        await c.save("pt", {"r#a": ("r", "a")})
+        ours = [r for r in seen if "openai" not in str(r.url)]
+        assert str(ours[-1].url) == "http://sprite.internal/pc/indexes/furo-interests/vectors/upsert" and all("api-key" not in r.headers for r in ours)
+        cfg.pinecone_api_key = "k"
+        c = community.Community(cfg, h)
+        await c.save("pt", {"r#a": ("r", "a")})
+        assert str(seen[-1].url) == "https://x.pinecone.io/vectors/upsert" and seen[-1].headers["api-key"] == "k"

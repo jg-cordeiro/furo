@@ -2,7 +2,7 @@
 
 A personal newspaper boy that lives on WhatsApp. It brings the day's news, checks what you forward, and comes back when a story has an answer. It speaks English by default and Brazilian Portuguese with one tap.
 
-Made by João and Gervásio for Fly.io's [Hack-mas 2026](https://fly.io/hackmas). It runs on a Sprite and uses the Firecrawl connector.
+Made by João and Gervásio for Fly.io's [Hack-mas 2026](https://fly.io/hackmas). It runs on a Sprite and uses the Firecrawl and Pinecone connectors.
 
 ## What it does
 
@@ -97,7 +97,7 @@ To test the carousel alone, run `furo test-carousel 5583999990000` on the server
 You need `fly` installed (`brew install flyctl`) and logged in (`fly auth login`).
 
 1. Run `deploy/sprite.sh YOUR_ORG furo`. It creates the Sprite, installs furo, sets `PUBLIC_URL` to the Sprite's URL and starts the server. Run it again to update: the data stays.
-2. In the Fly.io dashboard, under **Connectors**, connect **Firecrawl** and allow it for this Sprite. The script never sends `FIRECRAWL_API_KEY`: the connector keeps the key off the machine. Then run the script again; `ok firecrawl` means it works.
+2. In the Fly.io dashboard, under **Connectors**, connect **Firecrawl** and allow it for this Sprite. Do the same with **Pinecone** for the groups. The script never sends `FIRECRAWL_API_KEY` or `PINECONE_API_KEY`: the connectors keep the keys off the machine. Then run the script again; `ok firecrawl` means it works.
 3. Register the webhook with the command the script prints.
 
 **Automatic deploys.** `.github/workflows/deploy.yml` runs the tests and deploys on every push to `main` that changes the server. It needs one GitHub secret, `SPRITE_TOKEN`. The other keys never go to GitHub: they stay in the Sprite's `.env`. After changing your local `.env`, run the script yourself.

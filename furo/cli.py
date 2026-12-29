@@ -38,6 +38,8 @@ async def _doctor() -> int:
             line(s, True)
         except RuntimeError as e:
             line(s, False, str(e))
+    from .community import Community
+    print(f"info  pinecone: {('direct key' if c.pinecone_api_key else 'connector') if Community(c, None).on else 'off, so nobody is brought together'}")
     for k in ("kapso_api_key", "kapso_webhook_secret", "kapso_phone_number_id", "tick_secret"):
         line(k.upper(), bool(getattr(c, k)), "fill it in .env")
     line("PUBLIC_URL", c.public_url.startswith("https://"), "WhatsApp only downloads images from a public https URL")

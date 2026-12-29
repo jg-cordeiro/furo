@@ -47,6 +47,7 @@ class Config(BaseSettings):
     group_hour: int = 19  # when furo looks for people to bring together, once a day. -1 = never on its own
     group_min_people: int = 2
     pinecone_api_key: str = ""
+    pinecone_base_url: str = ""
 
     # Server
     public_url: str = "http://localhost:8080"
@@ -79,7 +80,7 @@ class Config(BaseSettings):
         base = getattr(self, f"{name}_base_url")
         if not base and not key:
             base = _connector(name) or ""
-        default = {"openai": "https://api.openai.com/v1", "firecrawl": "https://api.firecrawl.dev"}[name]
+        default = {"openai": "https://api.openai.com/v1", "firecrawl": "https://api.firecrawl.dev", "pinecone": "https://api.pinecone.io"}[name]
         if not base and not key:
             raise RuntimeError(f"No access to {name}: set {name.upper()}_API_KEY or connect the connector on the Sprite.")
         return (base or default).rstrip("/"), ({"Authorization": f"Bearer {key}"} if key else {})

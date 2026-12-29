@@ -32,28 +32,34 @@ REST = timedelta(days=7)  # between two invitations to the same person
 
 class Community:
     def __init__(self, cfg: Config, http: httpx.AsyncClient):
-        self.cfg, self.http, self._host = cfg, http, ""
+        self.cfg, self.http, self._data = cfg, http, ""
 
     @property
     def on(self) -> bool:
-        return bool(self.cfg.pinecone_api_key)
+        try:
+            return bool(self.cfg.service("pinecone"))
+        except RuntimeError:
+            return False
 
     async def _call(self, method: str, url: str, body: dict | None = None) -> dict:
-        r = await self.http.request(method, url, json=body, timeout=30, headers={"Api-Key": self.cfg.pinecone_api_key, "X-Pinecone-Api-Version": "2025-10"})
+        key = self.cfg.pinecone_api_key  # empty on the Sprite: the connector adds it
+        r = await self.http.request(method, url, json=body, timeout=30, headers={"X-Pinecone-Api-Version": "2025-10", **({"Api-Key": key} if key else {})})
         r.raise_for_status()
         return r.json() if r.content else {}
 
     async def _index(self) -> str:
-        while not self._host:
-            found = {i["name"]: i for i in (await self._call("GET", "https://api.pinecone.io/indexes")).get("indexes", [])}
+        """Where the vectors are. Pinecone gives each index its own host; the connector serves them all under one address."""
+        base, _ = self.cfg.service("pinecone")
+        while not self._data:
+            found = {i["name"]: i for i in (await self._call("GET", f"{base}/indexes")).get("indexes", [])}
             if INDEX not in found:
-                await self._call("POST", "https://api.pinecone.io/indexes", {"name": INDEX, "dimension": DIMENSION, "metric": "cosine",
+                await self._call("POST", f"{base}/indexes", {"name": INDEX, "dimension": DIMENSION, "metric": "cosine",
                                                                              "spec": {"serverless": {"cloud": "aws", "region": "us-east-1"}}})
             elif found[INDEX]["status"]["ready"]:
-                self._host = f"https://{found[INDEX]['host']}"
+                self._data = f"https://{found[INDEX]['host']}" if self.cfg.pinecone_api_key else f"{base}/indexes/{INDEX}"
                 break
             await asyncio.sleep(2)
-        return self._host
+        return self._data
 
     async def _embed(self, names: list[str]) -> list[list[float]]:
         base, headers = self.cfg.service("openai")
