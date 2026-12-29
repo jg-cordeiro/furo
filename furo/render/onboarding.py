@@ -67,7 +67,7 @@ _BASE = """
 
 
 def _topic(t: Topic) -> Artwork:
-    """Square: WhatsApp crops wide pictures in this carousel."""
+    """Square: these cards have no text, and then WhatsApp shows the picture as a square."""
     return Artwork(size="square", alt=t.label, css=_BASE + f"""
 #stage{{background:var(--{t.light})}}
 .logo{{width:210px;left:80px;top:76px}}

@@ -203,8 +203,11 @@ O Redator escreve HTML e CSS com o kit, e o código renderiza e mede. As artes p
 | Peça | Tamanho | Conteúdo |
 |---|---|---|
 | Manchete furada | 1200 × 628 | A manchete com um furo; depois, a manchete completa e a fonte |
-| Qual é a falsa? | 1200 × 628, três no carrossel | Rótulo do jogo, letra e manchete. O rótulo é obrigatório nos três: um print nunca pode parecer notícia |
+| Capa da notícia | 1190 × 700 (17:10) | Um desenho inteiro, a manchete e o veículo |
+| Qual é a falsa? | 1080 × 1080, três no carrossel | Rótulo do jogo, letra e manchete. O rótulo é obrigatório nos três: um print nunca pode parecer notícia |
 | Veredito | 1080 × 1080 | A afirmação entre aspas, o sinal, a palavra e a fonte |
+
+**O WhatsApp corta a imagem do carrossel sozinho.** Cartão com texto: formato largo, cerca de 17:10. Cartão sem texto: quadrado. A proporção varia com o aparelho, então na capa da notícia o texto e o logo ficam a 68 px das laterais e 54 px do topo e da base, e o desenho aparece inteiro. O código confere.
 
 | Veredito | Sinal |
 |---|---|

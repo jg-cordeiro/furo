@@ -127,7 +127,7 @@ class Artwork(LLMOutput):
     html: str = Field(description="Inner HTML of the canvas. No <html>, <style>, <script>, <img> or links.")
     css: str = Field(description="Stylesheet for that HTML. No url(), @import, @font-face or animations.")
     alt: str = Field(description="Alt text in the reader's language: the news first, then the design.")
-    size: Literal["card", "square"] = "card"
+    size: Literal["card", "square", "wide"] = "card"
 
 
 # ── Archivist ───────────────────────────────────────────────────────────────

@@ -216,9 +216,10 @@ move the headline, change the light, crop a large shape off the edge, try a big 
 sticker. The brand stays the same because the kit is the same.
 
 CANVAS
-- `card` is 1200×628 px. `square` is 1080×1080 px. It is a fixed image, so use px and absolute positioning or
+- `card` is 1200×628 px. `square` is 1080×1080 px. `wide` is 1190×700 px. It is a fixed image, so use px and absolute positioning or
   flex/grid freely. Your HTML goes inside #stage, which already fills the canvas and has the --first-light background.
 - WhatsApp crops the sides and edges of cards a little. Keep all text at least 48 px from every edge.
+  In `wide` the crop changes with the phone: keep text, logo and the drawing 70 px from the sides and 56 px from the top and bottom.
 - It is read on a phone at about a quarter of its size. Headlines 64 px or more; everything else 34 px or more.
 
 KIT
@@ -257,7 +258,7 @@ explains it. The story, for your `idea` only (never print it):
 {story}
 </story>
 
-THE DRAWING is yours, in inline SVG, and takes about 60% of the square.
+THE DRAWING is yours, in inline SVG, and takes about half of the picture, side by side with the headline.
 - ONE hero object that everybody recognizes by its silhouette, with ONE twist that carries the news: it is made of something else, it has
   the wrong size, it does what it should not, a part of it is missing. At most two objects in total.
   Test 1: a stranger names the object in half a second, at 150 px wide, without reading. If the idea needs a sentence to be understood,
@@ -267,7 +268,8 @@ THE DRAWING is yours, in inline SVG, and takes about 60% of the square.
   Not this: a robot head, a brain, a padlock, a shield, a chart arrow, a globe or a light bulb standing alone.
 - Build it like a paper cutout: 12 to 40 solid shapes, big silhouettes first, then the two or three details that make the object
   recognizable. Overlap parts, give things weight, tilt them. Thick consistent outlines in --ink, or none at all.
-- Let it be huge, and let it bleed off one or two edges. Animals, faces with
+- The WHOLE object is inside the picture, as big as it fits: about 560 px tall. WhatsApp crops the edges again, so an object that
+  leaves the picture arrives in pieces. Not this: half an animal, a banana without its end, a tail or a roof past the edge. Animals, faces with
   simple eyes, food, everyday things and characters are welcome. Avoid hands and full human bodies: they come out wrong in code.
 - It may only show what the story says. No real person's likeness, no company logo, no letters or numbers in the drawing,
   and nothing that accuses someone. For a serious story, the surprise is quiet, never a joke.
@@ -276,13 +278,14 @@ COMPOSITION
 - The whole background is one light: #stage{{background:var({light})}}. Tragic or heavy story: var(--overcast) instead.
   The soft colors are close to the light, so give the hero big areas of --ink or --milk, or a thick --ink outline, to stand out from it.
 - Composition for this one: {layout}.
-- The headline is 84 px or more, three or four short lines, in its own clear area, at least 40 px away from any shape. Outlet small, logo small. No Peek, no signs, no
+- The picture is low and wide. The headline takes a column of 480 to 580 px, 72 px or more, three to five short lines, in its own clear
+  area, at least 40 px away from any shape. If it does not fit, widen the column and shrink the drawing before going below 72 px. Outlet small, logo small. No Peek, no signs, no
   empty decorative circles or bands."""
 
 COVER_REVIEW = """This is your cover, rendered. Look at it as a stranger would, on a phone, for half a second. First say in `idea` what you actually see,
 not what you meant, and the worst flaws. Then deliver the complete corrected version.
 Look for: an object that is hard to recognize or out of proportion; parts that float, do not connect or stack in the wrong order; an empty or dull
-area where the hero should be; a drawing that is too small; a headline or outlet that touches a shape; the logo lost in a corner.
+area where the hero should be; a drawing that is too small, or cut by the edge; a headline or outlet that touches a shape; the logo lost in a corner.
 If the object cannot be recognized, redraw it from zero with a simpler silhouette. If it already works, keep it and refine the details.
 All the rules of the piece still hold.
 
