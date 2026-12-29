@@ -1,0 +1,160 @@
+"""What must be exact lives in tables; what the agent reads lives in files (memory.py)."""
+from __future__ import annotations
+
+import json
+import secrets
+import sqlite3
+import threading
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS readers(
+  phone TEXT PRIMARY KEY, id TEXT UNIQUE NOT NULL, name TEXT, active INTEGER NOT NULL DEFAULT 1,
+  last_incoming TEXT, created TEXT NOT NULL,
+  onboarding_status TEXT NOT NULL DEFAULT 'pending' CHECK(onboarding_status IN ('pending','done')));
+CREATE TABLE IF NOT EXISTS events(key TEXT PRIMARY KEY, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS tasks(
+  id INTEGER PRIMARY KEY, kind TEXT NOT NULL, reader TEXT, data TEXT NOT NULL, dedupe TEXT UNIQUE,
+  status TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, run_after TEXT NOT NULL, error TEXT);
+CREATE TABLE IF NOT EXISTS messages(
+  id INTEGER PRIMARY KEY, reader TEXT NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS editions(
+  id TEXT PRIMARY KEY, reader TEXT NOT NULL, day TEXT NOT NULL, status TEXT NOT NULL, created TEXT NOT NULL, data TEXT, UNIQUE(reader, day));
+CREATE TABLE IF NOT EXISTS games(
+  id TEXT PRIMARY KEY, reader TEXT NOT NULL, edition TEXT, kind TEXT NOT NULL, data TEXT NOT NULL,
+  sent TEXT, answer TEXT, correct INTEGER, created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS fact_checks(
+  id TEXT PRIMARY KEY, reader TEXT NOT NULL, claim TEXT NOT NULL, data TEXT NOT NULL DEFAULT '{}',
+  verdict TEXT, status TEXT NOT NULL, checks INTEGER NOT NULL DEFAULT 0, next_check TEXT, created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS onboarding(
+  reader TEXT PRIMARY KEY, step TEXT NOT NULL, questions INTEGER NOT NULL DEFAULT 0, started TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS seen(reader TEXT NOT NULL, url TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY(reader, url));
+CREATE TABLE IF NOT EXISTS held(
+  id INTEGER PRIMARY KEY, reader TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS stories(
+  id TEXT PRIMARY KEY, token TEXT UNIQUE NOT NULL, reader TEXT NOT NULL, edition TEXT NOT NULL, position INTEGER NOT NULL, day TEXT NOT NULL,
+  topic TEXT NOT NULL, tags TEXT NOT NULL, data TEXT NOT NULL, sent TEXT, asked INTEGER NOT NULL DEFAULT 0,
+  feedback TEXT CHECK(feedback IN ('more','less')), feedback_at TEXT, created TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS stories_reader ON stories(reader, sent);
+CREATE INDEX IF NOT EXISTS stories_edition ON stories(edition);
+CREATE TABLE IF NOT EXISTS visits(
+  id TEXT NOT NULL, story TEXT NOT NULL, active INTEGER NOT NULL, scroll INTEGER NOT NULL, finished INTEGER NOT NULL,
+  source INTEGER NOT NULL, back INTEGER NOT NULL, at TEXT NOT NULL, PRIMARY KEY(id, story));
+CREATE INDEX IF NOT EXISTS visits_story ON visits(story);
+CREATE TABLE IF NOT EXISTS preferences(
+  reader TEXT NOT NULL, topic TEXT NOT NULL, name TEXT NOT NULL, level TEXT NOT NULL CHECK(level IN ('more','keep','less','avoid')),
+  at TEXT NOT NULL, PRIMARY KEY(reader, topic));
+"""
+
+
+def now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def iso(d: datetime) -> str:
+    return d.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def new_id() -> str:
+    return secrets.token_urlsafe(12)
+
+
+class Database:
+    def __init__(self, path: Path | str):
+        if str(path) != ":memory:":
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self._c = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None)
+        self._c.row_factory = sqlite3.Row
+        self._t = threading.RLock()
+        self._c.execute("PRAGMA journal_mode=WAL")
+        self._c.execute("PRAGMA busy_timeout=5000")
+        self._c.executescript(SCHEMA)
+        if "onboarding_status" not in {c["name"] for c in self._c.execute("PRAGMA table_info(readers)")}:  # database from an older version
+            self._c.execute("ALTER TABLE readers ADD COLUMN onboarding_status TEXT NOT NULL DEFAULT 'pending'")
+        if "data" not in {c["name"] for c in self._c.execute("PRAGMA table_info(editions)")}:
+            self._c.execute("ALTER TABLE editions ADD COLUMN data TEXT")
+
+    def run(self, sql: str, *a: Any) -> sqlite3.Cursor:
+        with self._t:
+            return self._c.execute(sql, a)
+
+    def one(self, sql: str, *a: Any) -> dict | None:
+        with self._t:
+            r = self._c.execute(sql, a).fetchone()
+        return dict(r) if r else None
+
+    def all(self, sql: str, *a: Any) -> list[dict]:
+        with self._t:
+            return [dict(r) for r in self._c.execute(sql, a).fetchall()]
+
+    @contextmanager
+    def transaction(self):
+        with self._t:
+            self._c.execute("BEGIN IMMEDIATE")
+            try:
+                yield
+                self._c.execute("COMMIT")
+            except BaseException:
+                self._c.execute("ROLLBACK")
+                raise
+
+    # readers
+    def reader(self, phone: str, name: str | None = None) -> tuple[dict, bool]:
+        new = self.run("INSERT OR IGNORE INTO readers(phone,id,name,created) VALUES(?,?,?,?)",
+                          phone, new_id(), name, iso(now())).rowcount == 1
+        return self.one("SELECT * FROM readers WHERE phone=?", phone), new  # type: ignore[return-value]
+
+    def by_id(self, reader: str) -> dict | None:
+        return self.one("SELECT * FROM readers WHERE id=?", reader)
+
+    def window_open(self, reader: str) -> bool:
+        r = self.by_id(reader)
+        # five minutes of slack, so the window does not close mid-send
+        return bool(r and r["last_incoming"] and r["last_incoming"] > iso(now() - timedelta(hours=23, minutes=55)))
+
+    # conversation
+    def say(self, reader: str, role: str, text: str) -> None:
+        self.run("INSERT INTO messages(reader,role,text,at) VALUES(?,?,?,?)", reader, role, text[:6000], iso(now()))
+
+    def conversation(self, reader: str, n: int = 16) -> list[dict]:
+        return self.all("SELECT role,text,at FROM messages WHERE reader=? ORDER BY id DESC LIMIT ?", reader, n)[::-1]
+
+    def score(self, reader: str) -> tuple[int, int]:
+        r = self.one("SELECT COALESCE(SUM(correct),0) a, COUNT(correct) t FROM games WHERE reader=?", reader)
+        return r["a"], r["t"]  # type: ignore[index]
+
+    # queue
+    def enqueue(self, kind: str, reader: str | None, data: dict | None = None, *, dedupe: str | None = None,
+                   after: datetime | None = None) -> bool:
+        return self.run("INSERT OR IGNORE INTO tasks(kind,reader,data,dedupe,run_after) VALUES(?,?,?,?,?)", kind, reader,
+                          json.dumps(data or {}, ensure_ascii=False), dedupe, iso(after or now())).rowcount == 1
+
+    def take(self) -> dict | None:
+        with self.transaction():
+            r = self._c.execute("SELECT * FROM tasks WHERE status='pending' AND run_after<=? ORDER BY id LIMIT 1", (iso(now()),)).fetchone()
+            if not r:
+                return None
+            self._c.execute("UPDATE tasks SET status='running', attempts=attempts+1 WHERE id=?", (r["id"],))
+            return {**dict(r), "attempts": r["attempts"] + 1, "data": json.loads(r["data"])}
+
+    def finish(self, id_: int) -> None:
+        self.run("UPDATE tasks SET status='done', error=NULL WHERE id=?", id_)
+
+    def fail(self, task: dict, error: str, limit: int = 3) -> bool:
+        """Returns True when it gave up for good."""
+        final = task["attempts"] >= limit
+        self.run("UPDATE tasks SET status=?, error=?, run_after=? WHERE id=?", "failed" if final else "pending", error[:500],
+                   iso(now() + timedelta(seconds=20 * task["attempts"] ** 2)), task["id"])
+        return final
+
+    def resume(self) -> None:
+        """The Sprite may have restarted in the middle of a task."""
+        self.run("UPDATE tasks SET status='pending' WHERE status='running'")
+
+    def cleanup(self) -> None:
+        self.run("DELETE FROM tasks WHERE status='done' AND run_after<?", iso(now() - timedelta(days=7)))
+        self.run("DELETE FROM events WHERE at<?", iso(now() - timedelta(days=7)))
+        self.run("DELETE FROM messages WHERE at<?", iso(now() - timedelta(days=60)))

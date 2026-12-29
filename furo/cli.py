@@ -1,0 +1,215 @@
+"""furo commands.
+
+  furo serve                  start the server
+  furo doctor                 say what is missing, without showing keys
+  furo simulate               talk in the terminal, without WhatsApp
+  furo render-onboarding      redraw the pictures a new reader gets
+  furo test-carousel PHONE    send a test carousel through Kapso
+  furo register-webhook       connect Kapso to PUBLIC_URL
+  furo create-templates       ask Meta for the templates used outside the 24h window
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import logging
+
+import httpx
+
+from .config import config
+
+
+async def _doctor() -> int:
+    c, ok = config(), True
+
+    def line(name: str, good: bool, hint: str = "") -> None:
+        nonlocal ok
+        ok &= good
+        print(f"{'ok   ' if good else 'MISS '} {name}{'' if good else ' → ' + hint}")
+
+    for s in ("openai", "firecrawl"):
+        try:
+            c.service(s)
+            line(s, True)
+        except RuntimeError as e:
+            line(s, False, str(e))
+    for k in ("kapso_api_key", "kapso_webhook_secret", "kapso_phone_number_id", "tick_secret"):
+        line(k.upper(), bool(getattr(c, k)), "fill it in .env")
+    line("PUBLIC_URL", c.public_url.startswith("https://"), "WhatsApp only downloads images from a public https URL")
+    if c.site_url:
+        line("SITE_SECRET", bool(c.site_secret), "use the same value in the site")
+        line("WHATSAPP_NUMBER", bool(c.whatsapp_number), "without it the page has no way back to WhatsApp")
+    else:
+        print("info  SITE_URL is empty: the news is told in the conversation, without our pages")
+    from .render import Renderer, ready_made
+    r = Renderer()
+    try:
+        a = ready_made.gap("O teste", "funciona")
+        await r.render(a.html, a.css, a.size, allowed=["Manchete furada"], required=["O teste", "funciona"])
+        line("renderer", True)
+    except Exception as e:
+        line("renderer", False, f"{type(e).__name__}: run `playwright install --with-deps chromium`")
+    finally:
+        await r.close()
+    print(f"info  templates: fake={c.template_fake or 'none'}, followup={c.template_followup or 'none'}")
+    return 0 if ok else 1
+
+
+class TerminalWhatsApp:
+    """Shows in the terminal what would go to WhatsApp."""
+
+    def __init__(self, media):
+        self.media, self.ids = media, []
+
+    def _img(self, url: str) -> str:
+        return f"[image: {(self.media / url.rsplit('/', 1)[1]).resolve()}]"
+
+    def _options(self, bs) -> None:
+        for i, t in bs:
+            self.ids.append((i, t))
+            print(f"   ({len(self.ids)}) {t}")
+
+    async def mark_read(self, id_): ...
+    async def text(self, phone, text): print(f"\nfuro: {text}")
+    async def sticker(self, phone, url): print(f"\nfuro: {self._img(url).replace('image', 'sticker', 1)}")
+    async def image(self, phone, url, caption): print(f"\nfuro: {self._img(url)}\n{caption}")
+
+    async def buttons(self, phone, text, bs, image=None):
+        print(f"\nfuro: {self._img(image) + chr(10) if image else ''}{text}")
+        self._options(bs)
+
+    async def carousel(self, phone, text, cards):
+        print(f"\nfuro: {text}")
+        for c in cards:
+            print("  ", self._img(c["image"]), c.get("text", ""))
+            if c.get("url"):
+                print(f"   [{c['button']}] {c['url']}")
+            else:
+                self._options([(c["id"], c["button"])])
+
+    async def link(self, phone, text, button, url, image=None):
+        print(f"\nfuro: {self._img(image) + chr(10) if image else ''}{text}\n   [{button}] {url}")
+
+
+async def _simulate() -> int:
+    from .app import assemble
+    from .db import new_id
+    from .flows.core import work
+    from .whatsapp import Incoming
+    c = config().model_copy(update={"data_dir": config().data_dir / "simulation", "allowed_readers": ""})
+    whatsapp = TerminalWhatsApp(c.media)
+    async with assemble(c, whatsapp=whatsapp) as n:
+        t = asyncio.create_task(work(n))
+        print("Write to furo. A number taps that button. `fwd: text` forwards a message. Ctrl+D exits.")
+        try:
+            while True:
+                s = (await asyncio.to_thread(input, "\nyou: ")).strip()
+                if not s:
+                    continue
+                e = Incoming(phone="5500000000000", id=new_id(), kind="text", text=s)
+                if s.isdigit() and 0 < int(s) <= len(whatsapp.ids):
+                    e.kind, (e.button, e.text) = "button", whatsapp.ids[int(s) - 1]
+                elif s.startswith("fwd:"):
+                    e.text, e.forwarded = s[4:].strip(), True
+                n.receive(e, e.id)
+        except EOFError:
+            t.cancel()
+            await asyncio.gather(t, return_exceptions=True)
+    return 0
+
+
+async def _test_carousel(phone: str) -> int:
+    from .app import assemble
+    from .render import ready_made
+    from .agents.writer import ART_LABELS, _fill
+    c = config()
+    async with assemble(c) as n:
+        cards, template = [], ready_made.fake_template()
+        for letter, m in zip("ABC", ("Este é o primeiro cartão", "Este é o segundo cartão", "Este é o terceiro cartão")):
+            pic = await n.render.render(_fill(template.html, {"letter": letter, "headline": m}, True), template.css, template.size, allowed=ART_LABELS, required=[letter, m])
+            cards.append({"image": n.url(n.save_image(pic.png)), "id": f"test:{letter}", "button": f"Escolho a {letter}"})
+        try:
+            print(json.dumps(await n.whatsapp.carousel(phone, "Teste do carrossel do furo.", cards), indent=2))
+        except httpx.HTTPStatusError as e:
+            print(f"refused ({e.response.status_code}): {e.response.text[:600]}")
+            return 1
+    return 0
+
+
+async def _webhook() -> int:
+    c = config()
+    if not c.kapso_webhook_secret or not c.public_url.startswith("https://"):
+        print("Fill in KAPSO_WEBHOOK_SECRET and an https PUBLIC_URL.")
+        return 1
+    async with httpx.AsyncClient() as h:
+        r = await h.post(f"{c.kapso_base_url}/platform/v1/whatsapp/phone_numbers/{c.kapso_phone_number_id}/webhooks", headers={"X-API-Key": c.kapso_api_key},
+                         json={"whatsapp_webhook": {"kind": "kapso", "url": f"{c.public_url.rstrip('/')}/webhook",
+                                                    "events": ["whatsapp.message.received"], "secret_key": c.kapso_webhook_secret}})
+    print("webhook connected" if r.is_success else f"refused ({r.status_code}): {r.text[:400]}")
+    return 0 if r.is_success else 1
+
+
+async def _render_onboarding() -> int:
+    from .render import onboarding, stickers
+    for f in await onboarding.build() + await stickers.build(onboarding.FOLDER):
+        print(f"{f}  {f.stat().st_size // 1024} KB")
+    return 0
+
+
+def template_bodies(handle: str | None) -> list[dict]:
+    out = [{"name": "furo_followup", "language": "pt_BR", "category": "UTILITY", "components": [
+        {"type": "BODY", "text": "Você pediu para eu apurar: {{1}}. Agora tenho uma resposta. Toque para ver.",
+         "example": {"body_text": [["O aeroporto vai fechar até sexta-feira"]]}},
+        {"type": "BUTTONS", "buttons": [{"type": "QUICK_REPLY", "text": "Ver resposta"}]}]},
+        {"name": "furo_news", "language": "pt_BR", "category": "MARKETING", "components": [
+            {"type": "BODY", "text": "Suas notícias de hoje chegaram. A primeira: {{1}}. Toque para ler.",
+             "example": {"body_text": [["Hubble vê estrela roubar a atmosfera de um planeta"]]}},
+            {"type": "BUTTONS", "buttons": [{"type": "QUICK_REPLY", "text": "Ler agora"}]}]}]
+    if handle:
+        out.append({"name": "furo_spot_the_fake", "language": "pt_BR", "category": "MARKETING", "components": [
+            {"type": "BODY", "text": "Qual é a falsa? Duas são verdade, uma não. Passe os cartões e toque na mentira."},
+            {"type": "CAROUSEL", "cards": [{"components": [
+                {"type": "HEADER", "format": "IMAGE", "example": {"header_handle": [handle]}},
+                {"type": "BUTTONS", "buttons": [{"type": "QUICK_REPLY", "text": f"A falsa é a {l}"}]}]} for l in "ABC"]}]})
+    return out
+
+
+async def _templates(handle: str | None) -> int:
+    c, error = config(), 0
+    if not c.kapso_waba_id:
+        print("Fill in KAPSO_WABA_ID. Templates need your own number; the sandbox does not accept them.")
+        return 1
+    async with httpx.AsyncClient() as h:
+        for t in template_bodies(handle):
+            r = await h.post(f"{c.kapso_base_url}/meta/whatsapp/{c.kapso_graph_version}/{c.kapso_waba_id}/message_templates", headers={"X-API-Key": c.kapso_api_key}, json=t)
+            error |= not r.is_success
+            print(f"{t['name']}: {r.json().get('status', 'sent') if r.is_success else f'refused ({r.status_code}) {r.text[:400]}'}")
+    if not handle:
+        print("furo_spot_the_fake was not created: Meta requires a sample image. See Templates in the README.")
+    print("Once approved, set TEMPLATE_FOLLOWUP=furo_followup, TEMPLATE_NEWS=furo_news and TEMPLATE_FAKE=furo_spot_the_fake in .env.")
+    return int(error)
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(prog="furo", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    s = p.add_subparsers(dest="cmd", required=True)
+    a = s.add_parser("serve")
+    a.add_argument("--port", type=int, default=8080)
+    s.add_parser("doctor")
+    s.add_parser("simulate")
+    s.add_parser("render-onboarding")
+    s.add_parser("test-carousel").add_argument("phone")
+    s.add_parser("register-webhook")
+    s.add_parser("create-templates").add_argument("--handle", help="header_handle of the sample image")
+    x = p.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # URLs may carry keys
+    if x.cmd == "serve":
+        import uvicorn
+        uvicorn.run("furo.app:create_app", factory=True, host="0.0.0.0", port=x.port, access_log=False)
+        return
+    if x.cmd == "simulate":
+        logging.getLogger().setLevel(logging.WARNING)
+    raise SystemExit(asyncio.run({"doctor": _doctor, "simulate": _simulate, "render-onboarding": _render_onboarding, "register-webhook": _webhook,
+                                  "test-carousel": lambda: _test_carousel(x.phone), "create-templates": lambda: _templates(x.handle)}[x.cmd]()))

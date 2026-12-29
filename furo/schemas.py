@@ -1,0 +1,217 @@
+"""Contracts between the agents. Every LLM output goes through here."""
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+Verdict = Literal["true", "false", "missing_context", "unconfirmed"]
+VERDICT_LABEL: dict[str, str] = {"true": "Verdade", "false": "Falso", "missing_context": "Fora de contexto",
+                          "unconfirmed": "Sem confirmação"}
+
+
+def _strip_defaults(schema: dict) -> None:
+    for p in schema.get("properties", {}).values():
+        p.pop("default", None)
+
+
+class LLMOutput(BaseModel):
+    """LLM output. OpenAI's strict mode does not accept `default` in the schema; it still applies in Python."""
+    model_config = ConfigDict(json_schema_extra=_strip_defaults)
+
+
+# ── Reporter ─────────────────────────────────────────────────────────────────
+class SearchPlan(LLMOutput):
+    queries: list[str] = Field(min_length=1, max_length=4, description="Search queries, most specific first.")
+
+
+class Excerpt(LLMOutput):
+    fact: str = Field(description="One fact in Brazilian Portuguese, one sentence.")
+    quote: str = Field(description="VERBATIM excerpt of the page that states the fact, 8 to 40 words, original language.")
+
+
+class Reading(LLMOutput):
+    useful: bool = Field(description="False when the page is not a news report or primary source about the subject.")
+    title: str = Field(default="", description="Faithful headline in Brazilian Portuguese, up to 90 characters.")
+    date: str = Field(default="", description="Publication date as written on the page, or empty.")
+    happened: str = Field(default="", description="YYYY-MM-DD when the main event took place or was announced, only if the page lets you tell. Not the date of the page itself when it covers something older. Otherwise empty.")
+    excerpts: list[Excerpt] = Field(default_factory=list, max_length=8)
+
+
+class Selection(LLMOutput):
+    indexes: list[int] = Field(description="Indexes of the chosen results, best first.")
+
+
+class Source(BaseModel):
+    """A page that was read, with only the facts whose quote was found in it."""
+    url: str
+    outlet: str
+    title: str
+    date: str = ""
+    happened: str = ""
+    excerpts: list[Excerpt]
+
+    def as_text(self) -> str:
+        return f"{self.title}\n{self.outlet} {self.date}\n" + "\n".join(f"- {t.fact} [“{t.quote}”]" for t in self.excerpts)
+
+
+# ── Checker ─────────────────────────────────────────────────────────────────
+class Check(LLMOutput):
+    reason: str = Field(description="One sentence comparing the claim with the source.")
+    result: Literal["supports", "contradicts", "silent"]
+
+
+class Ruling(LLMOutput):
+    reasoning: str = Field(description="Short comparison between the claim and each piece of evidence, before the verdict.")
+    verdict: Verdict
+    explanation: str = Field(description="Brazilian Portuguese, up to 220 characters, plain words. What is known.")
+    evidence: list[int] = Field(default_factory=list, description="Indexes of the sources that decide the verdict.")
+
+
+class Triage(LLMOutput):
+    reason: str = Field(description="One sentence: what the message asserts, and why it is or is not worth checking.")
+    worth_checking: bool
+    claim: str = Field(default="", description="When worth checking: the central factual claim, self-contained, Brazilian Portuguese, up to 130 characters. Otherwise empty.")
+
+
+# ── Writer: content ────────────────────────────────────────────────────────
+class GapStory(LLMOutput):
+    source: int = Field(description="Index of the story used.")
+    before: str = Field(description="Headline text before the hole. May be empty.")
+    answer: str = Field(description="Exact words that fill the hole, up to 20 characters.")
+    after: str = Field(description="Headline text after the hole. May be empty.")
+    wrong: list[str] = Field(min_length=2, max_length=2, description="Two wrong options, up to 20 characters each, same grammatical shape.")
+    context: str = Field(description="One or two sentences with what happened, up to 240 characters.")
+
+    @field_validator("answer")
+    @classmethod
+    def _short(cls, v: str) -> str:
+        if not 1 <= len(v.strip()) <= 20:
+            raise ValueError("answer must have 1 to 20 characters (WhatsApp button limit)")
+        return v.strip()
+
+    @field_validator("wrong")
+    @classmethod
+    def _all_short(cls, v: list[str]) -> list[str]:
+        if any(not 1 <= len(x.strip()) <= 20 for x in v):
+            raise ValueError("each wrong option must have 1 to 20 characters")
+        return [x.strip() for x in v]
+
+    @property
+    def sentence(self) -> str:
+        return " ".join(f"{self.before.strip()} {self.answer} {self.after.strip()}".split()).replace(" ,", ",").replace(" .", ".")
+
+
+class RealCard(LLMOutput):
+    source: int = Field(description="Index of the story used.")
+    headline: str = Field(max_length=80, description="Up to 70 characters. True exactly as written.")
+    context: str = Field(max_length=220)
+
+
+class FakeStory(LLMOutput):
+    real: list[RealCard] = Field(min_length=2, max_length=2)
+    fake_headline: str = Field(max_length=80, description="Up to 70 characters. Same register as the real ones.")
+    fake_context: str = Field(max_length=220, description="Why it is false, for the reveal.")
+
+
+# ── Writer: artwork ────────────────────────────────────────────────────────────
+class Artwork(LLMOutput):
+    """An image written as code. This is what the renderer turns into a PNG."""
+    html: str = Field(description="Inner HTML of the canvas. No <html>, <style>, <script>, <img> or links.")
+    css: str = Field(description="Stylesheet for that HTML. No url(), @import, @font-face or animations.")
+    alt: str = Field(description="Alt text in Brazilian Portuguese: the news first, then the design.")
+    size: Literal["card", "square"] = "card"
+
+
+# ── Archivist ───────────────────────────────────────────────────────────────
+class Topic(LLMOutput):
+    slug: str = Field(description="kebab-case file name without extension, e.g. 'ia' or 'carros-eletricos'.")
+    description: str = Field(description="One line saying what is inside, for the index.")
+    content: str = Field(description="Complete new Markdown of the file, up to 1500 characters.")
+
+
+Subject = Literal["tecnologia", "ciência", "negócios", "política", "brasil", "mundo", "cultura", "esporte", "saúde", "ambiente"]
+
+
+class Quiz(LLMOutput):
+    """A sentence of the article with a hole, played at the end of the page."""
+    before: str = Field(description="Sentence text before the hole. May be empty.")
+    answer: str = Field(description="Exact words that fill the hole, up to 24 characters.")
+    after: str = Field(description="Sentence text after the hole. May be empty.")
+    wrong: list[str] = Field(min_length=2, max_length=2, description="Two wrong options, same grammatical shape and similar length.")
+
+    @property
+    def sentence(self) -> str:
+        return " ".join(f"{self.before.strip()} {self.answer.strip()} {self.after.strip()}".split()).replace(" ,", ",").replace(" .", ".")
+
+    @property
+    def options(self) -> list[str]:
+        return [x.strip() for x in (self.answer, *self.wrong)]
+
+    def playable(self) -> bool:
+        return all(self.options) and len({o.casefold() for o in self.options}) == 3 and len(self.sentence) > len(self.answer)
+
+
+class NewsItem(LLMOutput):
+    source: int = Field(description="Index of the story.")
+    headline: str = Field(description="Up to 70 characters. States what happened.")
+    summary: str = Field(description="The text of the card, one or two sentences that make the reader want the story, up to 150 characters.")
+    label: str = Field(description="Names this story on a button, 1 to 3 words, up to 20 characters.")
+    topic: Subject = Field(description="The broad subject.")
+    tags: list[str] = Field(max_length=3, description="Specific subjects, lowercase Portuguese, 1 to 3 words each.")
+    article: list[str] = Field(min_length=1, max_length=6, description="The story in short paragraphs, plain text, up to 1400 characters in total.")
+    quiz: Quiz | None = Field(description="Null when no fact in the article makes a good question.")
+
+    @field_validator("headline")
+    @classmethod
+    def _headline(cls, v: str) -> str:
+        if not 1 <= len(v.strip()) <= 90:
+            raise ValueError("headline must have at most 70 characters")
+        return v.strip()
+
+    @field_validator("summary")
+    @classmethod
+    def _summary(cls, v: str) -> str:
+        if not 1 <= len(v.strip()) <= 160:
+            raise ValueError("summary must have at most 150 characters (WhatsApp card limit)")
+        return v.strip()
+
+    @field_validator("label")
+    @classmethod
+    def _label(cls, v: str) -> str:
+        if not 1 <= len(v.strip()) <= 20:
+            raise ValueError("label must have 1 to 20 characters (WhatsApp button limit)")
+        return v.strip()
+
+    @field_validator("tags")
+    @classmethod
+    def _tags(cls, v: list[str]) -> list[str]:
+        return list(dict.fromkeys(" ".join(x.casefold().split())[:40] for x in v if x.strip()))
+
+
+class News(LLMOutput):
+    items: list[NewsItem] = Field(min_length=1, max_length=4, description="One per story, most important for this reader first.")
+
+
+class HostTurn(LLMOutput):
+    reason: str = Field(description="One sentence: what the reader just told you, and what is still worth knowing.")
+    interests: list[str] = Field(max_length=3, description="Subjects the reader asked for in the last message, in Portuguese, 1 to 5 words each. Usually one; empty if none.")
+    avoid: list[str] = Field(max_length=3, description="Subjects the reader said they do not want. Usually empty.")
+    next: Literal["ask", "show_topics", "finish", "handoff"]
+    message: str = Field(description="What the reader sees, up to 220 characters. Empty for show_topics.")
+    options: list[str] = Field(max_length=3, description="For ask and handoff: 2 or 3 tappable answers, up to 20 characters each. Otherwise empty.")
+
+    @field_validator("options")
+    @classmethod
+    def _fit_buttons(cls, v: list[str]) -> list[str]:
+        v = list(dict.fromkeys(x.strip() for x in v if x.strip()))
+        if any(len(x) > 20 for x in v):
+            raise ValueError("each option must have at most 20 characters (WhatsApp button limit)")
+        return v
+
+
+class MemoryUpdate(LLMOutput):
+    changed: bool = Field(description="False when nothing durable was learned. Then leave the rest empty.")
+    profile: str | None = Field(default=None, description="Complete new profile in Markdown, up to 1200 characters. Null keeps the current one.")
+    topics: list[Topic] = Field(default_factory=list, max_length=4)
+    forget: list[str] = Field(default_factory=list, description="Slugs of topics to delete.")
