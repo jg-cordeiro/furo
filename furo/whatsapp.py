@@ -136,7 +136,8 @@ class WhatsApp:
     async def carousel(self, phone: str, text: str, cards: list[dict]) -> dict:
         """Interactive carousel, without a template. Only inside the 24h window.
         cards: [{image, text?, button, id | url}] or [{image, text?, buttons: [(id, title)]}]. Every card must have the same kind and number of buttons.
-        Meta refuses the whole carousel when a card has more than two."""
+        Meta refuses the whole carousel when a card has more than two.
+        WhatsApp crops the picture: with `text` in the card use the `wide` size (17:10), without it use `square`."""
         if any(len(c.get("buttons") or []) > 2 for c in cards):
             raise ValueError("a carousel card takes at most 2 buttons")
         cs = []

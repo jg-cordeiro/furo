@@ -26,7 +26,10 @@ from playwright.async_api import Browser, Playwright, async_playwright
 
 log = logging.getLogger(__name__)
 ASSETS = Path(__file__).parent / "assets"
-SIZES = {"card": (1200, 628), "square": (1080, 1080)}
+# WhatsApp crops a carousel picture by itself: to a wide 17:10 when the card has text, to a square when it has none.
+# The exact ratio changes with the phone, so `wide` also keeps what matters inside a safe area: it survives from about 1.5:1 to 2:1.
+SIZES = {"card": (1200, 628), "square": (1080, 1080), "wide": (1190, 700)}
+SAFE = {"wide": (68, 54)}  # px from the sides, px from the top and the bottom
 MIN_FONT_SIZE = 30
 MIN_CONTRAST = 4.5
 MARKS = {"data-logo", "data-peek", "data-sign"}
@@ -164,7 +167,10 @@ _MEASURE = """() => {
     const s = e.querySelector('svg'), b = (s || e).getBoundingClientRect();
     return { kind: e.dataset.logo !== undefined ? 'logo' : e.dataset.peek !== undefined ? 'peek' : 'sign', r: [b.x, b.y, b.right, b.bottom] };
   });
-  return { W, H, texts: out, marks };
+  // every shape drawn by the Writer, to know how much of the drawing the picture cuts
+  const shapes = [...document.querySelectorAll('#stage svg *')].filter(e => e.getBBox && e.tagName !== 'g' && !e.closest('[data-logo],[data-peek],[data-sign]'))
+    .map(e => e.getBoundingClientRect()).filter(b => b.width > 1 || b.height > 1).map(b => [b.x, b.y, b.right, b.bottom]);
+  return { W, H, texts: out, marks, shapes };
 }"""
 
 
@@ -193,8 +199,20 @@ def _overlap(a, b) -> float:
     return x * y / max(1.0, min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1])))
 
 
-def assess(m: dict, background: Image.Image) -> list[str]:
+def _cut(shapes: list, W: int, H: int) -> float:
+    """How much of the drawing, taken as one box, is outside the picture."""
+    if not shapes:
+        return 0.0
+    x0, y0, x1, y1 = min(s[0] for s in shapes), min(s[1] for s in shapes), max(s[2] for s in shapes), max(s[3] for s in shapes)
+    inside = max(0, min(x1, W) - max(x0, 0)) * max(0, min(y1, H) - max(y0, 0))
+    return 1 - inside / max(1, (x1 - x0) * (y1 - y0))
+
+
+def assess(m: dict, background: Image.Image, safe: tuple[int, int] | None = None) -> list[str]:
     W, H, p = m["W"], m["H"], []
+    mx, my = safe or (24, 14)
+    if safe and _cut(m["shapes"], W, H) > .12:
+        p.append("The drawing is cut by the edge of the image. Make it smaller or move it, so the whole object shows.")
     # line boxes have vertical slack beyond the letters: shrink them before comparing
     def ink(r, fs):
         middle, alt = (r[1] + r[3]) / 2, min(r[3] - r[1], fs * 0.78) / 2
@@ -207,8 +225,8 @@ def assess(m: dict, background: Image.Image) -> list[str]:
             p.append(f"{name} is invisible or too transparent.")
             continue
         rs = [ink(r, t["fs"]) for r in t["rs"]]
-        if any(r[0] < 24 or r[1] < 14 or r[2] > W - 24 or r[3] > H - 14 for r in rs):
-            p.append(f"{name} leaves the image or touches the edge. The area is {W}×{H}, with a 24 px margin.")
+        if any(r[0] < mx or r[1] < my or r[2] > W - mx or r[3] > H - my for r in rs):
+            p.append(f"{name} leaves the image or touches the edge. The area is {W}×{H}, with a margin of {mx} px on the sides and {my} px at the top and bottom.")
         if t["cut"]:
             p.append(f"{name} is cut by a container with overflow.")
         if t["covered"] > 0.03:
@@ -240,6 +258,8 @@ def assess(m: dict, background: Image.Image) -> list[str]:
             p.append(f"The {k['kind']} has no size. Give it a width in px.")
         if k["kind"] != "peek" and (r[0] < 0 or r[1] < 0 or r[2] > W or r[3] > H):
             p.append(f"The {k['kind']} leaves the image.")
+        elif safe and (r[0] < mx - 8 or r[1] < my - 8 or r[2] > W - mx + 8 or r[3] > H - my + 8):
+            p.append(f"The {k['kind']} is in the margin that WhatsApp crops. Keep it {mx} px from the sides and {my} px from the top and bottom.")
         # the viewBox has slack around the drawing
         f = 0 if k["kind"] == "logo" else .06
         inner = [r[0] + span * f, r[1] + (r[3] - r[1]) * f, r[2] - span * f, r[3] - (r[3] - r[1]) * f]
@@ -301,7 +321,7 @@ class Renderer:
                 m, png, background = await self._shoot(page, W, H)
         except TimeoutError:
             raise ArtworkRejected(["The page took too long to open. Simplify the CSS."]) from None
-        problems = check_text("\n".join(t["t"] for t in m["texts"]), allowed, required) + assess(m, background)
+        problems = check_text("\n".join(t["t"] for t in m["texts"]), allowed, required) + assess(m, background, SAFE.get(size))
         if problems and strict:
             raise ArtworkRejected(problems)
         if problems:

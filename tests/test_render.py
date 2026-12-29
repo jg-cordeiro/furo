@@ -98,3 +98,24 @@ async def test_falls_back_to_ready_made_art(r):
     pics, _, by_writer = await Writer(L(), r).design("x", "card", ["{{letter}}", "{{headline}}"], ready_made.fake_template(),
                                                   variants=[{"letter": "A", "headline": "Um <b>teste</b> & tal"}, {"letter": "B", "headline": "Outro"}])
     assert not by_writer and len(pics) == 2
+
+
+async def test_news_cover_survives_the_whatsapp_crop(r):
+    """A card with text shows the picture at about 17:10, and the ratio changes with the phone."""
+    logo = '<div data-logo="color" style="position:absolute;left:{}px;top:{}px;width:170px"></div>'
+    text = '<p style="position:absolute;left:100px;top:{}px;font-size:90px">Olá</p>'
+    svg = '<svg viewBox="0 0 100 100" style="position:absolute;left:{}px;top:100px;width:500px"><circle cx="50" cy="50" r="50" fill="#FF9277"/></svg>'
+
+    async def wide(html):
+        try:
+            return await r.render(html, "", "wide", allowed=[], required=["Olá"])
+        except ArtworkRejected as e:
+            return " ".join(e.problems)
+    good = await wide(logo.format(80, 70) + text.format(300) + svg.format(600))
+    assert (good.width, good.height) == (1190, 700) and good.width / good.height == 1.7
+    assert "margin that WhatsApp crops" in await wide(logo.format(80, 10) + text.format(300))
+    assert "touches the edge" in await wide(logo.format(80, 70) + text.format(600))
+    assert "drawing is cut" in await wide(logo.format(80, 70) + text.format(300) + svg.format(900))
+    long = "Patients pushed AI chatbots to drop their urgent-care advice today"
+    a = ready_made.news(long, "medicaleconomics.com")
+    await r.render(a.html, a.css, a.size, allowed=[], required=[long, "medicaleconomics.com"])

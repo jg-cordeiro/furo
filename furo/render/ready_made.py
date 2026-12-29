@@ -53,16 +53,17 @@ def gap_reveal(sentence: str, source: str) -> Artwork:
 
 
 def news(headline: str, outlet: str, light: str = "first-light") -> Artwork:
-    return Artwork(size="square", alt=f"{headline} ({outlet})", css=_BASE + f"#stage{{background:var(--{light})}}" + """
+    """Wide: the news cards have text, and then WhatsApp crops the picture to 17:10."""
+    return Artwork(size="wide", alt=f"{headline} ({outlet})", css=_BASE + f"#stage{{background:var(--{light})}}.h{{font-size:{_fit(headline, [(40, 112), (80, 100), (200, 80)])}px}}" + """
 .disc{position:absolute;width:900px;height:900px;border-radius:50%;right:-330px;bottom:-420px;background:var(--glow)}
-.logo{position:absolute;left:72px;top:68px;width:200px}
-.h{position:absolute;left:72px;right:72px;top:230px;font-size:106px}
-.f{position:absolute;left:72px;bottom:76px;font:600 46px/1.1 var(--text)}
+.logo{position:absolute;left:76px;top:62px;width:170px}
+.h{position:absolute;left:76px;right:76px;top:180px}
+.f{position:absolute;left:76px;bottom:66px;font:600 42px/1.1 var(--text)}
 """, html=f'<div class="disc"></div><div class="logo" data-logo="color"></div><h1 class="h">{e(headline)}</h1><p class="f">{e(outlet)}</p>')
 
 
 def fake_template() -> Artwork:
-    """Square: WhatsApp crops wide pictures in the carousel."""
+    """Square: these cards have no text, and then WhatsApp shows the picture as a square."""
     return Artwork(size="square", alt=tr(*FAKE) + " {{letter}}: {{headline}}", css=_BASE + """
 #stage{background:var(--clear)}
 .top{left:72px;right:72px;top:68px}.logo{width:200px}.tag{font-size:46px}

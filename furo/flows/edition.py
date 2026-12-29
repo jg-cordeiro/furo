@@ -32,9 +32,9 @@ NEWS_TEXT = ("*Your news today.*", "*Suas notícias de hoje.*")
 QUESTION = ("Want more of which?", "Quer mais de qual?")
 MAX_NEWS = 3
 COVER_LIGHTS = ["first-light", "clear", "blossom"]
-COVER_LAYOUTS = ["headline at the top left, the drawing rising from the bottom edge",
-                 "headline at the bottom left, the drawing hanging from the top and bleeding off the right edge",
-                 "headline in a column on the left, the drawing entering from the right edge at full height"]
+COVER_LAYOUTS = ["headline in the left column with the outlet under it, the drawing filling the right side at almost full height",
+                 "the drawing filling the left side at almost full height, headline in the right column with the outlet under it",
+                 "headline in the left column, vertically centered; the drawing on the right, tilted, with the logo above the headline"]
 GAME_EVERY = 3
 EXPLORE = "Bring something new today: one story from a subject that is not listed here."
 FAKE_TEXT = ("*Spot the fake.* Two are true, one is not. Swipe and tap the lie.", "*Qual é a falsa?* Duas são verdade, uma não. Passe os cartões e toque na mentira.")
@@ -261,7 +261,7 @@ async def _covers(n: "Core", news: list[tuple[NewsItem, Source]]) -> list[Pictur
     async def one(k: int, i: NewsItem, f: Source) -> Picture:
         light = lights[k % len(lights)]
         brief = prompts.NEWS_COVER.format(story="\n".join([i.headline, i.summary, *i.article]), light=f"--{light}", layout=layouts[k % len(layouts)])
-        pics, _, by_writer = await n.writer.design(brief, "square", [i.headline, f.outlet], ready_made.news(i.headline, f.outlet, light), review=True)
+        pics, _, by_writer = await n.writer.design(brief, "wide", [i.headline, f.outlet], ready_made.news(i.headline, f.outlet, light), review=True)
         log.info("cover ready (Writer's artwork: %s)", by_writer)
         return pics[0]
 
