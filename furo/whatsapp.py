@@ -135,7 +135,10 @@ class WhatsApp:
 
     async def carousel(self, phone: str, text: str, cards: list[dict]) -> dict:
         """Interactive carousel, without a template. Only inside the 24h window.
-        cards: [{image, text?, button, id | url}] or [{image, text?, buttons: [(id, title)]}]. Every card must have the same kind and number of buttons."""
+        cards: [{image, text?, button, id | url}] or [{image, text?, buttons: [(id, title)]}]. Every card must have the same kind and number of buttons.
+        Meta refuses the whole carousel when a card has more than two."""
+        if any(len(c.get("buttons") or []) > 2 for c in cards):
+            raise ValueError("a carousel card takes at most 2 buttons")
         cs = []
         for n, c in enumerate(cards):
             # Meta uses "cta_url" as the card type even when the buttons are quick replies

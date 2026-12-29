@@ -47,7 +47,7 @@ async def test_whole_welcome_in_english(n, drain):
     ours = [s[1][0] if s[0] in ("buttons", "carousel", "text") else s[1][1] for s in n.whatsapp.sent if s[0] != "sticker"]
     assert any("Spot on" in t for t in ours) and "*Your news today.*" in ours and "Want more of which?" in ours
     news = next(s for s in n.whatsapp.sent if s[1][0] == "*Your news today.*")
-    assert [t for _, t in news[1][1][0]["buttons"]] == ["Read the story", "Listen to the story", "Hear the experts"]
+    assert [t for _, t in news[1][1][0]["buttons"]] == ["Read the story", "Listen"]
 
 
 async def test_switch_after_the_welcome_by_text(n, drain):

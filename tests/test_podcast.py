@@ -32,6 +32,16 @@ async def test_nothing_is_made_before_the_tap_and_news_is_two_hosts(n, drain):
     assert "pediu para ouvir" in interest.did(heard) and interest.signal(heard) > 0
 
 
+async def test_listen_on_the_card_asks_how(n, drain):
+    await onboard(n, drain)
+    s = n.db.one("SELECT * FROM stories")
+    n.whatsapp.sent.clear()
+    says(n, "x", "button", button=f"listen:{s['id']}")
+    await drain(n)
+    assert n.whatsapp.kinds() == ["buttons"]
+    assert n.whatsapp.sent[0][1][1] == [(f"listen:news:{s['id']}", "Ouvir a notícia"), (f"listen:debate:{s['id']}", "Ouvir especialistas")]
+
+
 async def test_debate_has_four_voices_in_turns_and_is_reused(n, drain):
     await onboard(n, drain)
     await tap(n, drain, "debate")
@@ -91,17 +101,19 @@ async def test_refused_carousel_still_offers_audio(n, drain):
     n.db.run("DELETE FROM seen")
     n.db.enqueue("edition", reader(n)["id"], {"day": "d2"})
     await drain(n)
-    assert n.whatsapp.kinds()[:2] == ["buttons", "buttons"] and len(n.whatsapp.sent[0][1][1]) == 3
+    assert n.whatsapp.kinds()[:2] == ["buttons", "buttons"] and len(n.whatsapp.sent[0][1][1]) == 2
 
 
-async def test_audio_and_three_buttons_format(cfg):
+async def test_audio_and_two_buttons_format(cfg):
     seen = []
     async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: seen.append(json.loads(r.content)) or httpx.Response(200, json={}))) as h:
         z = WhatsApp(cfg, h)
         await z.audio("55", "https://x/a.mp3")
-        await z.carousel("55", "hi", [{"image": "https://x/i", "buttons": [("a", "A"), ("b", "B"), ("c", "C")]}] * 2)
+        await z.carousel("55", "hi", [{"image": "https://x/i", "buttons": [("a", "A"), ("b", "B")]}] * 2)
+        with pytest.raises(ValueError):  # Meta refuses it
+            await z.carousel("55", "hi", [{"image": "https://x/i", "buttons": [("a", "A"), ("b", "B"), ("c", "C")]}] * 2)
     assert seen[0]["type"] == "audio" and seen[0]["audio"] == {"link": "https://x/a.mp3"}
-    assert [b["quick_reply"]["id"] for b in seen[1]["interactive"]["action"]["cards"][0]["action"]["buttons"]] == ["a", "b", "c"]
+    assert [b["quick_reply"]["id"] for b in seen[1]["interactive"]["action"]["cards"][0]["action"]["buttons"]] == ["a", "b"]
 
 
 def test_every_part_has_its_own_voice_in_both_languages():

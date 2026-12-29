@@ -339,8 +339,9 @@ async def send_news(n: "Core", reader: dict, id_: str) -> None:
 
 
 def card_buttons(story: str) -> list[tuple[str, str]]:
-    """WhatsApp does not let a card mix a link with reply buttons, so reading is a reply too: the link comes back at once."""
-    return [(f"read:{story}", tr("Read the story", "Ler notícia")), *((f"listen:{k}:{story}", tr(*label)) for k, label in podcast.BUTTONS.items())]
+    """A carousel card takes two buttons at most, so the two ways to listen come after the tap (podcast.choose).
+    A card cannot mix a link with reply buttons either, so reading is a reply too: the link comes back at once."""
+    return [(f"read:{story}", tr("Read the story", "Ler notícia")), (f"listen:{story}", tr("Listen", "Ouvir"))]
 
 
 async def open_story(n: "Core", reader: dict, story: str) -> None:

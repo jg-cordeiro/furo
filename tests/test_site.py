@@ -25,8 +25,7 @@ async def test_cards_open_our_page_and_one_tap_keeps_the_window(n, drain):
     await onboard(n, drain)
     assert n.whatsapp.kinds()[-2:] == ["carousel", "buttons"]
     cards, rows = n.whatsapp.sent[-2][1][1], n.db.all("SELECT * FROM stories ORDER BY position")
-    assert [c["buttons"] for c in cards] == [[(f"read:{s['id']}", "Ler notícia"), (f"listen:news:{s['id']}", "Ouvir a notícia"),
-                                              (f"listen:debate:{s['id']}", "Ouvir especialistas")] for s in rows]
+    assert [c["buttons"] for c in cards] == [[(f"read:{s['id']}", "Ler notícia"), (f"listen:{s['id']}", "Ouvir")] for s in rows]
     assert all(c["text"] for c in cards) and all(s["sent"] for s in rows)
     question = n.whatsapp.sent[-1]
     says(n, "Ler notícia", "button", button=cards[0]["buttons"][0][0])
