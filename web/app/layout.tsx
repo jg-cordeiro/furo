@@ -8,7 +8,10 @@ const text = localFont({ src: "./fonts/Sch.woff2", weight: "400 900", variable: 
 const display = localFont({ src: "./fonts/Gab.woff2", weight: "400 900", variable: "--font-display" });
 const mono = localFont({ src: "./fonts/GM.woff2", weight: "100 900", variable: "--font-mono" });
 
-export const metadata: Metadata = { title: "furo", description: "Seu jornaleiro no WhatsApp.", robots: { index: false } };
+export const metadata: Metadata = {
+  title: "furo: seu jornaleiro no WhatsApp",
+  description: "As notícias que importam para você, de manhã, no WhatsApp. E se receber algo estranho, encaminhe que o furo apura.",
+};
 export const viewport: Viewport = { themeColor: "#A6D2FF" };
 
 export default function Layout({ children }: { children: ReactNode }) {

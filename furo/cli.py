@@ -37,11 +37,9 @@ async def _doctor() -> int:
     for k in ("kapso_api_key", "kapso_webhook_secret", "kapso_phone_number_id", "tick_secret"):
         line(k.upper(), bool(getattr(c, k)), "fill it in .env")
     line("PUBLIC_URL", c.public_url.startswith("https://"), "WhatsApp only downloads images from a public https URL")
-    if c.site_url:
-        line("SITE_SECRET", bool(c.site_secret), "use the same value in the site")
-        line("WHATSAPP_NUMBER", bool(c.whatsapp_number), "without it the page has no way back to WhatsApp")
-    else:
-        print("info  SITE_URL is empty: the news is told in the conversation, without our pages")
+    line("SITE_URL", c.site_url.startswith("https://"), "the cards link to it, so it must be the public https address of the site")
+    line("SITE_SECRET", bool(c.site_secret), "use the same value in the site")
+    line("WHATSAPP_NUMBER", bool(c.whatsapp_number), "without it the page has no way back to WhatsApp")
     from .render import Renderer, ready_made
     r = Renderer()
     try:

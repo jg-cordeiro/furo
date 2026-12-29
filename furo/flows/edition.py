@@ -23,8 +23,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 LETTERS = "ABC"
-NEWS_TEXT = "*Suas notícias de hoje.* Passe os cartões e toque na que quiser entender melhor."
-PAGE_TEXT = "*Suas notícias de hoje.* Passe os cartões e abra a que te chamar."
+NEWS_TEXT = "*Suas notícias de hoje.* Passe os cartões e abra a que te chamar."
 QUESTION = "Qual delas eu devo seguir de perto para você?"
 MAX_NEWS = 3
 GAME_EVERY = 3
@@ -280,9 +279,8 @@ async def make(n: "Core", reader: dict, day: str) -> None:
     await send_news(n, reader, row["id"])  # type: ignore[index]
 
 
-def page(n: "Core", item: dict) -> str | None:
-    """The story on our site. None without a site, or for an edition made before it existed."""
-    return f"{n.cfg.site_url.rstrip('/')}/n/{item['token']}" if n.cfg.site_url and item.get("token") else None
+def page(n: "Core", item: dict) -> str:
+    return f"{n.cfg.site_url.rstrip('/')}/n/{item['token']}"
 
 
 async def send_news(n: "Core", reader: dict, id_: str) -> None:
@@ -299,26 +297,20 @@ async def send_news(n: "Core", reader: dict, id_: str) -> None:
         n.hold(reader["id"], "news", {"id": id_})
         n.db.run("UPDATE editions SET status='held' WHERE id=?", id_)
         return
-    listing = "\n\n".join(f"*{x['headline']}*\n{x['summary']}\nFonte: {x['outlet']}, {page(n, x) or x['url']}" for x in items)
-    on_site = all(page(n, x) for x in items)
-    if on_site:
-        cards = [{"image": n.url(x["image"]), "text": x["summary"], "url": page(n, x), "button": "Ler notícia"} for x in items]
-    else:
-        cards = [{"image": n.url(x["image"]), "text": x["summary"], "id": f"news:{id_}:{i}", "button": "Me conta mais"} for i, x in enumerate(items)]
-    if len(cards) == 1 and on_site:
+    listing = "\n\n".join(f"*{x['headline']}*\n{x['summary']}\nFonte: {x['outlet']}, {page(n, x)}" for x in items)
+    cards = [{"image": n.url(x["image"]), "text": x["summary"], "url": page(n, x), "button": "Ler notícia"} for x in items]
+    if len(cards) == 1:  # a carousel needs at least two
         await n.whatsapp.link(phone, f"*Sua notícia de hoje.* {items[0]['summary']}", cards[0]["button"], cards[0]["url"], cards[0]["image"])
-    elif len(cards) == 1:  # a carousel needs at least two
-        await n.whatsapp.buttons(phone, f"*Sua notícia de hoje.* {items[0]['summary']}", [(cards[0]["id"], cards[0]["button"])], cards[0]["image"])
     else:
         try:
-            await n.whatsapp.carousel(phone, PAGE_TEXT if on_site else NEWS_TEXT, cards)
+            await n.whatsapp.carousel(phone, NEWS_TEXT, cards)
         except httpx.HTTPStatusError as ex:
             log.warning("news carousel refused (%s): sending text", ex.response.status_code)
             await n.whatsapp.text(phone, f"*Suas notícias de hoje.*\n\n{listing}")
     n.db.run("UPDATE editions SET status='sent' WHERE id=?", id_)
     stories.mark_sent(n.db, id_)
     n.db.say(reader["id"], "furo", f"Suas notícias de hoje.\n\n{listing}")
-    if not await _maybe_invite(n, reader) and on_site:
+    if not await _maybe_invite(n, reader):
         await _ask(n, reader, items)
 
 
@@ -355,18 +347,6 @@ async def _maybe_invite(n: "Core", reader: dict) -> bool:
         log.warning("invitation not sent: %s", type(ex).__name__)
         return False
     return True
-
-
-async def tell_more(n: "Core", reader: dict, id_: str, choice: str) -> None:
-    row = n.db.one("SELECT data FROM editions WHERE id=? AND reader=?", id_, reader["id"])
-    items = json.loads(row["data"])["items"] if row and row["data"] else []
-    if not choice.isdigit() or int(choice) >= len(items):
-        return await n.tell(reader, "Não achei mais essa notícia. Me diga o assunto que eu procuro.")
-    x = items[int(choice)]
-    if x.get("story"):
-        stories.mark_asked(n.db, reader["id"], [x["story"]])
-    text = "\n\n".join(x["article"]) if x.get("article") else x["more"]
-    await n.tell(reader, f"*{x['headline']}*\n\n{text}\n\nFonte: {x['outlet']}\n{x['url']}")
 
 
 async def single_game(n: "Core", reader: dict, kind: str) -> None:
