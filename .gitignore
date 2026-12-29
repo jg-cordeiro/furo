@@ -1,0 +1,17 @@
+.env
+.venv/
+/data/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+# Private conversation: stays out of the hackathon repository
+CONTEXTO.md
+# Internal planning
+PRODUTO.md
+plano.html
+# Any env file except the examples
+.env*
+!.env.example
+node_modules/
+.next/
