@@ -5,6 +5,7 @@
 set -euo pipefail
 org=${1:?usage: deploy/sprite.sh ORG NAME}; name=${2:?usage: deploy/sprite.sh ORG NAME}
 cd "$(dirname "$0")/.."
+command -v fly >/dev/null || fly() { flyctl "$@"; }  # GitHub's runner only has flyctl
 on=(-o "$org" -s "$name")
 if [ -f .env ]; then
   fly sprites list -o "$org" >/dev/null || { echo "No access to $org. Run: fly auth login"; exit 1; }
@@ -35,7 +36,6 @@ fly sprites exec "${on[@]}" --no-stdin --timeout 15m -- sh -lc '
   command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
   uv sync --frozen --no-dev
   uv run --no-sync playwright install --with-deps chromium
-  uv run --no-sync furo get-voice
   uv run --no-sync furo get-voice
   uv run --no-sync furo doctor || true
   # The Sprite URL goes to the service named "http"
