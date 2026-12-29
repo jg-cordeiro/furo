@@ -139,7 +139,7 @@ async def _test_carousel(phone: str) -> int:
         cards, template = [], ready_made.fake_template()
         for letter, m in zip("ABC", ("Este é o primeiro cartão", "Este é o segundo cartão", "Este é o terceiro cartão")):
             pic = await n.render.render(_fill(template.html, {"letter": letter, "headline": m}, True), template.css, template.size, allowed=ready_made.labels(), required=[letter, m])
-            cards.append({"image": n.url(n.save_image(pic.png)), "text": "Um cartão com os dois botões da edição.", "buttons": card_buttons(f"test-{letter}")})
+            cards.append({"image": n.url(n.save_image(pic.jpg)), "text": "Um cartão com os dois botões da edição.", "buttons": card_buttons(f"test-{letter}")})
         try:
             print(json.dumps(await n.whatsapp.carousel(phone, "Teste do carrossel do furo.", cards), indent=2))
         except httpx.HTTPStatusError as e:

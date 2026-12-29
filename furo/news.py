@@ -1,11 +1,14 @@
 """Searches and reads pages through Firecrawl, and rumors through Google's fact-check API."""
 from __future__ import annotations
 
+import asyncio
+import ipaddress
 import logging
 import re
+import socket
 import unicodedata
 from dataclasses import dataclass
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import httpx
 
@@ -43,6 +46,18 @@ class Hit:
     date: str = ""
 
 
+def printed(credit: str, page: str) -> bool:
+    """A photo credit is short, so it only has to be there, whole, and fit under the photo."""
+    c = _normal(credit)
+    return bool(c) and len(credit.strip()) <= 40 and f" {c} " in f" {_normal(page)} "
+
+
+@dataclass
+class Page:
+    text: str
+    photo: str = ""  # the picture the outlet itself chose to represent the story when it is shared
+
+
 def outlet(url: str) -> str:
     return re.sub(r"^www\d*\.", "", urlparse(url).hostname or "")
 
@@ -61,6 +76,25 @@ def _normal(t: str) -> str:
 def quote_exists(quote: str, page: str) -> bool:
     c = _normal(quote)
     return len(c.split()) >= 4 and f" {c} " in f" {_normal(page)} "
+
+
+def _share_picture(metadata: dict, url: str) -> str:
+    v = metadata.get("ogImage") or metadata.get("og:image") or ""
+    v = v[0] if isinstance(v, list) and v else v
+    return urljoin(url, v) if isinstance(v, str) and v else ""
+
+
+async def _public_address(host: str) -> str | None:
+    """The address to connect to, or None when any of them is inside our own network. The page chooses the link, so it is not trusted."""
+    try:
+        found = await asyncio.get_running_loop().getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+    except (OSError, UnicodeError):
+        return None
+    ips = [str(f[4][0]) for f in found]
+    return min(ips, key=lambda i: ":" in i) if ips and all(ipaddress.ip_address(i).is_global for i in ips) else None  # IPv4 first
+
+
+MAX_PHOTO = 12_000_000
 
 
 class News:
@@ -92,13 +126,43 @@ class News:
                for f in sources for i in (d.get(f) or []) if i.get("url", "").startswith("http")]
         return list({a.url: a for a in out}.values())
 
-    async def read(self, url: str) -> str | None:
+    async def page(self, url: str) -> Page | None:
         try:
             d = await self._firecrawl("scrape", {"url": url, "formats": ["markdown"], "onlyMainContent": True})
         except (httpx.HTTPError, RuntimeError) as ex:
             log.warning("reading failed (%s): %s", type(ex).__name__, url[:120])
             return None
-        return (d.get("markdown") or "")[:24_000] or None
+        text = (d.get("markdown") or "")[:24_000]
+        return Page(text, _share_picture(d.get("metadata") or {}, url)) if text else None
+
+    async def read(self, url: str) -> str | None:
+        page = await self.page(url)
+        return page.text if page else None
+
+    async def photo(self, url: str) -> bytes | None:
+        """Downloads a picture whose link came from a page: https only, public addresses only, checked again at every redirect."""
+        try:
+            async with asyncio.timeout(30):
+                for _ in range(4):
+                    u = httpx.URL(url)
+                    if u.scheme != "https" or u.port or not (ip := await _public_address(u.host)):
+                        return None
+                    # connects to the address that was checked, so the name cannot point somewhere else in between
+                    async with self.http.stream("GET", u.copy_with(host=ip), headers={"Host": u.host, "User-Agent": "Mozilla/5.0 (compatible; photo-reader/1.0)", "Accept": "image/jpeg,image/png,image/webp"},
+                                                extensions={"sni_hostname": u.host}, follow_redirects=False, timeout=20) as r:
+                        if r.is_redirect:
+                            url = urljoin(url, r.headers.get("location", ""))
+                            continue
+                        r.raise_for_status()
+                        content = b""
+                        async for part in r.aiter_bytes():
+                            content += part
+                            if len(content) > MAX_PHOTO:
+                                return None
+                        return content
+        except (httpx.HTTPError, httpx.InvalidURL, TimeoutError, ValueError) as ex:
+            log.warning("photo failed (%s): %s", type(ex).__name__, outlet(url))
+        return None
 
     async def checks(self, query: str, limit: int = 5) -> list[Hit]:
         """Published fact-checks. Uses Google's API when there is a key, otherwise searches the fact checkers' sites."""

@@ -14,8 +14,7 @@ colors:
   night: "#1B1730"
   milk: "#FFFFFF"
 typography:
-  headline: { fontFamily: Literata, fontWeight: 600, letterSpacing: -0.034em, lineHeight: 1.05 }
-  display: { fontFamily: Gabarito, fontWeight: 800, letterSpacing: -0.03em, lineHeight: 1.0 }
+  headline: { fontFamily: Literata, fontWeight: 600, letterSpacing: -0.034em, lineHeight: 1.0 }
   body: { fontFamily: Schibsted Grotesk, fontWeight: "450-680" }
   data: { fontFamily: Geist Mono, fontWeight: 500 }
 rounded: { panel: 44px, pill: 9999px }
@@ -65,13 +64,13 @@ Salvo indicação, medidas em px valem para imagens de 1080 px de largura. Itens
 
 Só dentro de uma luz: Yolk `#FFC23A`, Flame `#FF5A36`, Plum `#4A2A5E`, Mist `#DCE3EC`, Fog `#EEF1F5`.
 
-- **Exceções do app:** os desenhos das capas e dos assuntos usam as cores suaves em formas, e o quiz do site usa Mint e Blush para certo e errado.
+- **Exceção do app:** o quiz do site usa Mint e Blush para certo e errado.
 - Contraste: o brand book pede 7:1. O código reprova abaixo de **4,5:1**, ou 3:1 a partir de 60 px.
 
 ## 3. Luz
 
 ### Da foto (padrão da capa)
-Toda manhã o código tira as cores da foto principal, espalha a partir do furo, suaviza e põe grão. A função de referência é `fromPhoto()` no brand book:
+Toda manhã o código tira as cores da foto principal, espalha a partir do furo, suaviza e põe grão. A função de referência é `fromPhoto()` no brand book, e a versão em Python está em [`furo/render/light.py`](furo/render/light.py):
 
 1. Desenhar a foto, em modo *cover*, em 33 × 35 px dentro de uma tela de 68 × 85, na posição (17, 10).
 2. Estender as bordas até preencher a tela e converter para OKLab.
@@ -82,7 +81,7 @@ Toda manhã o código tira as cores da foto principal, espalha a partir do furo,
 
 ### As cinco luzes
 
-No código são gradientes CSS sem grão (`--first-light`, `--clear`, `--blossom`, `--overcast`, `--extra`), aproximados da receita abaixo. As capas de notícia sorteiam entre as três primeiras; notícia pesada usa Overcast.
+No código são `--first-light`, `--clear`, `--blossom`, `--overcast` e `--extra`, calculadas pela receita abaixo e com grão. As capas sem foto sorteiam entre as três primeiras; notícia pesada usa Overcast. `--halo: x y raio`, em frações da página, põe o ponto mais claro atrás do Peek.
 
 | Luz | Quando |
 |---|---|
@@ -113,12 +112,11 @@ const LIGHTS = {
 
 | Fonte | Uso | Ajuste |
 |---|---|---|
-| **Gabarito ExtraBold** | Títulos curtos, letras e rótulos grandes | Tracking -3%, entrelinha 1.0 |
 | **Literata SemiBold** | Manchetes e uma palavra grande | Tamanho óptico 38, tracking -3.4%, entrelinha 1.0 |
 | **Schibsted Grotesk** | Tudo que se lê ou toca | Pesos 450 a 680 |
 | **Geist Mono Medium** | Datas, créditos e fatos preenchidos pela máquina | Tracking -2%, ou -4% em cards |
 
-As quatro usam a SIL Open Font License. As versões completas, com todos os acentos do português, estão em `furo/render/assets/`.
+As três usam a SIL Open Font License. O site ainda usa também a Gabarito. As versões completas, com todos os acentos do português, estão em `furo/render/assets/`.
 
 **Tamanhos mínimos**
 
@@ -198,16 +196,22 @@ O mesmo conjunto serve a palpites e checagens. **Mostre sempre a palavra junto**
 
 ## 8. Peças no WhatsApp
 
-O Redator escreve HTML e CSS com o kit, e o código renderiza e mede. As artes prontas em `furo/render/modelos.py` entram quando a dele não passa.
+O Redator escreve HTML e CSS com o kit, e o código renderiza e mede. As capas e a resposta da manchete furada usam sempre os modelos de `furo/render/ready_made.py`; nas outras peças, eles entram quando a arte do Redator não passa.
 
 | Peça | Tamanho | Conteúdo |
 |---|---|---|
-| Manchete furada | 1200 × 628 | A manchete com um furo; depois, a manchete completa e a fonte |
-| Capa da notícia | 1190 × 700 (17:10) | Um desenho inteiro, a manchete e o veículo |
+| Manchete furada | 1200 × 628 | A manchete com um furo; depois, a manchete completa, a foto da história e a fonte |
+| Capa da notícia | 1190 × 700 (17:10) | A foto da história no furo, a manchete, o veículo e o crédito |
 | Qual é a falsa? | 1080 × 1080, três no carrossel | Rótulo do jogo, letra e manchete. O rótulo é obrigatório nos três: um print nunca pode parecer notícia |
-| Veredito | 1080 × 1080 | A afirmação entre aspas, o sinal, a palavra e a fonte |
+| Veredito | 1080 × 1080 | A afirmação entre aspas, o sinal, a palavra, o motivo, a fonte e a hora |
+| Assuntos das boas-vindas | 1080 × 1080 | Uma foto real, o nome do assunto e o crédito |
+| Figurinhas | 512 × 512, WebP animado | Peek, com o motor de movimento do brand book |
 
-**O WhatsApp corta a imagem do carrossel sozinho.** Cartão com texto: formato largo, cerca de 17:10. Cartão sem texto: quadrado. A proporção varia com o aparelho, então na capa da notícia o texto e o logo ficam a 68 px das laterais e 54 px do topo e da base, e o desenho aparece inteiro. O código confere.
+**O WhatsApp corta a imagem do carrossel sozinho.** Cartão com texto: formato largo, cerca de 17:10. Cartão sem texto: quadrado. A proporção varia com o aparelho, então na capa da notícia o texto e o logo ficam a 68 px das laterais e 54 px do topo e da base. O código confere.
+
+**Foto no furo.** A foto preenche o canto superior direito, sem respiro no topo nem na direita, e deixa um respiro embaixo (60 px na capa). O círculo é maior que a imagem e continua para fora dela, com o canto caindo dentro dele. A forma nunca é completada nem deformada: o lado esquerdo, o rabicho e a base aparecem inteiros. O rabicho do balão e o lado do texto continuam inteiros. O texto fica a pelo menos 28 px dela.
+
+**De onde vem a foto.** Da página da própria notícia: é a imagem que o veículo escolheu para compartilhar. O crédito é copiado da página; se ela não diz, sai "via" e o veículo. O Redator olha a foto antes e recusa ilustração, logo, montagem, imagem com texto, foto genérica e cena de sofrimento. Sem foto boa, a capa sai com luz e Peek; em notícia pesada, só com as palavras. As das boas-vindas estão em [`furo/render/assets/photos`](furo/render/assets/photos/README.md), com fonte e licença.
 
 | Veredito | Sinal |
 |---|---|
@@ -276,6 +280,17 @@ Frases curtas e palavras simples. Diga a fonte. No máximo uma piada por ediçã
 | Uma piscada | Em 3.0 s |
 | O furo volta | Até 4.76 s |
 | Luz | Deriva até 5% da página; troca em menos de 1 s |
+
+### Figurinhas
+O movimento vem do motor aprovado no brand book, copiado sem mudanças em `furo/render/assets/peek.js`. Não se desenha movimento novo à mão.
+
+| Figurinha | Movimento | Duração |
+|---|---|---|
+| Boas-vindas | `hole`: vira um furo, espia lá de dentro e salta de volta | 8 s |
+| Acertou | `done`: quica e comemora | 4 s |
+| Errou | `blocked`: balança a cabeça | 4 s |
+
+A duração é múltipla de 4 s, uma respiração do Peek, para o fim emendar no começo. Limites do WhatsApp: 512 × 512, 500 KB e 10 s. A API não aceita GIF; a figurinha animada toca sozinha.
 
 Com `prefers-reduced-motion`, logo e luz ficam parados e o Peek só se move quando pedido.
 

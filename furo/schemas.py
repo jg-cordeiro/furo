@@ -41,6 +41,7 @@ class Reading(LLMOutput):
     title: str = Field(default="", description="Faithful headline in the reader's language, up to 90 characters.")
     date: str = Field(default="", description="Publication date as written on the page, or empty.")
     happened: str = Field(default="", description="YYYY-MM-DD when the main event took place or was announced, only if the page lets you tell. Not the date of the page itself when it covers something older. Otherwise empty.")
+    photo_credit: str = Field(default="", description="Who took the main photo, copied exactly as the page prints it: photographer, agency or both, without the word “photo”. Empty when the page does not say.")
     excerpts: list[Excerpt] = Field(default_factory=list, max_length=8)
 
 
@@ -55,6 +56,8 @@ class Source(BaseModel):
     title: str
     date: str = ""
     happened: str = ""
+    photo: str = ""         # link to the photo the outlet shares the story with
+    photo_credit: str = ""  # only when it was found in the page
     excerpts: list[Excerpt]
 
     def as_text(self) -> str:
@@ -71,6 +74,8 @@ class Ruling(LLMOutput):
     reasoning: str = Field(description="Short comparison between the claim and each piece of evidence, before the verdict.")
     verdict: Verdict
     explanation: str = Field(description="In the reader's language, up to 220 characters, plain words. What is known.")
+    short: str = Field(default="", description="The reason in one line for the picture, in the reader's language, up to 80 characters. It says no more than `explanation`.")
+    heavy: bool = Field(default=False, description="True when the subject is death, disaster, violence, serious illness or someone's suffering.")
     evidence: list[int] = Field(default_factory=list, description="Indexes of the sources that decide the verdict.")
 
 
@@ -122,12 +127,20 @@ class FakeStory(LLMOutput):
 
 # ── Writer: artwork ────────────────────────────────────────────────────────────
 class Artwork(LLMOutput):
-    """An image written as code. This is what the renderer turns into a PNG."""
+    """An image written as code. This is what the renderer turns into a picture."""
     idea: str = Field(default="", description="Before any code, in English, up to 80 words: the ONE thing the picture shows, how it departs from the obvious icon, and where drawing and text sit.")
     html: str = Field(description="Inner HTML of the canvas. No <html>, <style>, <script>, <img> or links.")
     css: str = Field(description="Stylesheet for that HTML. No url(), @import, @font-face or animations.")
     alt: str = Field(description="Alt text in the reader's language: the news first, then the design.")
     size: Literal["card", "square", "wide"] = "card"
+
+
+class PhotoCheck(LLMOutput):
+    shows: str = Field(description="What the photo shows, in the reader's language, up to 80 characters.")
+    reason: str = Field(description="One sentence: whether it is a real photo of what the story is about, and what stands against using it.")
+    usable: bool
+    x: float = Field(description="Where the middle of the subject is, from 0 (left edge) to 1 (right edge).")
+    y: float = Field(description="The same, from 0 (top edge) to 1 (bottom edge). For a person, the face.")
 
 
 # ── Archivist ───────────────────────────────────────────────────────────────
@@ -161,8 +174,9 @@ class Quiz(LLMOutput):
 
 class NewsItem(LLMOutput):
     source: int = Field(description="Index of the story.")
-    headline: str = Field(description="Up to 50 characters. States what happened.")
+    headline: str = Field(description="Up to 40 characters, 50 only when a name needs it. States what happened.")
     summary: str = Field(description="The text of the card, one short sentence that makes the reader want the story, up to 90 characters.")
+    heavy: bool = Field(default=False, description="True when the story is about death, disaster, crime, war, serious illness or someone's suffering.")
     label: str = Field(description="Names this story on a button, 1 to 3 words, up to 20 characters.")
     topic: Subject = Field(description="The broad subject.")
     tags: list[str] = Field(max_length=3, description="Specific subjects, lowercase, in the reader's language, 1 to 3 words each.")

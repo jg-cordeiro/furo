@@ -59,7 +59,7 @@ def _pack(media: Path) -> dict[str, str]:
     """Copies the pictures to the public folder. The hash in the name keeps WhatsApp from showing an old version."""
     media.mkdir(parents=True, exist_ok=True)
     names = {}
-    for f in sorted(f for f in art.FOLDER.rglob("*") if f.suffix in (".png", ".webp")):
+    for f in sorted(f for f in art.FOLDER.rglob("*") if f.suffix in (".jpg", ".webp")):
         key = f.stem if f.parent == art.FOLDER else f"{f.parent.name}-{f.stem}"  # stickers have no words: they serve every language
         name = f"onboarding-{key}-{hashlib.sha256(f.read_bytes()).hexdigest()[:12]}{f.suffix}"
         if not (media / name).is_file():

@@ -48,7 +48,7 @@ All prompts are in `furo/agents/prompts.py`.
 
 **Against making things up.** Code looks for each of the Reporter's quotes in the page and drops the ones it cannot find. The Checker rejects what the source does not support. An image can only show words that were already approved.
 
-**The images.** The Writer returns HTML and CSS. Code cleans it, opens it without network or JavaScript, measures size, contrast, cuts and overlaps, and sends the problems back to be fixed. After three attempts, a ready-made design is used.
+**The images.** The Writer returns HTML and CSS. Code cleans it, opens it without network or JavaScript, measures size, contrast, cuts and overlaps, and sends the problems back to be fixed. After three attempts, a ready-made design is used. News covers and the answer of the headline game always use the ready-made design, with the photo of the story's own page and its credit. The Writer looks at the photo first. `STORY_PHOTOS=false` turns the photos off.
 
 **The podcast.** `furo/flows/podcast.py` gives the turns and keeps the time. Each line is checked against the sources before the next speaker hears it. `furo/voice.py` records it with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), an open model that runs on the server's CPU, with a cast for each language. Every episode says that the voices are AI. A recording is reused when another reader asks for the same story.
 

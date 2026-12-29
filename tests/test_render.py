@@ -4,6 +4,8 @@ import pytest
 
 from furo.agents.writer import Writer
 from furo.render import ArtworkRejected, Renderer, ready_made
+from furo.render.onboarding import PHOTOS
+from furo.render.photo import Photo, usable
 from furo.schemas import Artwork
 
 GOOD = '<div data-logo="color" style="position:absolute;left:60px;top:50px;width:170px"></div>'
@@ -33,7 +35,7 @@ async def test_approves_and_measures(r):
     pic = await r.render(p(""), "", "card", allowed=[], required=["Olá"])
     from io import BytesIO
     from PIL import Image
-    assert Image.open(BytesIO(pic.png)).size == (1200, 628)
+    assert Image.open(BytesIO(pic.jpg)).size == (1200, 628)
 
 
 @pytest.mark.parametrize("html,expected", [
@@ -119,3 +121,53 @@ async def test_news_cover_survives_the_whatsapp_crop(r):
     long = "Patients pushed AI chatbots to drop their urgent-care advice today"
     a = ready_made.news(long, "medicaleconomics.com")
     await r.render(a.html, a.css, a.size, allowed=[], required=[long, "medicaleconomics.com"])
+
+
+HEADLINES = ["Polvos dão socos", "Quatro pessoas vão dar a volta na Lua", "O que muda para você com a alta dos juros nos EUA", "Desenvolvedores brasileiros abrem inteligência artificial toda agora"]
+
+
+@pytest.mark.parametrize("headline", HEADLINES)
+@pytest.mark.parametrize("light", ["clear", "overcast"])
+async def test_every_cover_passes_its_own_rules(r, headline, light):
+    credit = "V. Platonow/Ag. Brasil, CC BY 3.0 BR"
+    photo = Photo((PHOTOS / "culture.jpg").read_bytes(), credit)
+    for p_ in (photo, None):
+        a = ready_made.news(headline, "agenciabrasil.ebc.com.br", light, p_ and p_.credit)
+        assert ("data-peek" in a.html) == (light != "overcast" and p_ is None)  # Peek stays out of heavy news, and takes the place of the photo
+        await r.render(a.html, a.css, a.size, allowed=["Foto", credit] if p_ else [], required=[headline, "agenciabrasil.ebc.com.br"], photo=p_)
+    reveal = ready_made.gap_reveal(headline, "agenciabrasil.ebc.com.br", credit)
+    await r.render(reveal.html, reveal.css, reveal.size, allowed=[*ready_made.labels(), credit], required=[headline, "agenciabrasil.ebc.com.br"], photo=photo)
+
+
+async def test_the_photo_reaches_the_edge_untouched(r):
+    """It goes to the top and the right edges, corner included, and its colors are the ones of the file."""
+    from io import BytesIO
+    from PIL import Image
+    out = BytesIO()
+    Image.new("RGB", (900, 900), (10, 120, 60)).save(out, "PNG")
+    a = ready_made.news("Um teste", "a.com", "clear", "Fulano")
+    pic = await r.render(a.html, a.css, a.size, allowed=["Foto", "Fulano"], required=["Um teste", "a.com"], photo=Photo(out.getvalue(), "Fulano"))
+    im = Image.open(BytesIO(pic.jpg)).convert("RGB")
+    for at in ((905, 5), (1187, 3), (1187, 250), (900, 350)):
+        assert all(abs(x - y) <= 3 for x, y in zip(im.getpixel(at), (10, 120, 60))), (at, im.getpixel(at))
+    assert all(min(im.getpixel((x, 690))) > 150 for x in (650, 900, 1180))  # and there is room under it
+
+
+def test_which_photos_are_usable():
+    from io import BytesIO
+    from PIL import Image
+
+    def made(w, h):
+        out = BytesIO()
+        Image.new("RGB", (w, h)).save(out, "JPEG")
+        return out.getvalue()
+    assert usable(made(1200, 630)) and not usable(made(300, 200)) and not usable(made(2000, 400)) and not usable(b"<svg/>") and not usable(b"")
+
+
+@pytest.mark.parametrize("key,label", [("true", "Verdade"), ("false", "Falso"), ("missing_context", "Fora de contexto"), ("unconfirmed", "Sem confirmação")])
+async def test_verdict_shows_the_reason_and_the_time(r, key, label):
+    claim, short, line = "O WhatsApp vai cobrar de quem não encaminhar esta mensagem para dez contatos", "É boato antigo, e a empresa já negou mais de uma vez.", "agenciabrasil.ebc.com.br, 29 dez, 9:14"
+    for heavy in (False, True):
+        a = ready_made.verdict(key, label, claim, line, short, heavy)
+        assert ("data-peek" in a.html) != heavy
+        await r.render(a.html, a.css, a.size, allowed=ready_made.labels(), required=[f"“{claim}”", label, short, line])

@@ -8,7 +8,8 @@ import pytest
 
 from furo import schemas as S
 from furo.config import Config
-from furo.news import Hit
+from furo.news import Hit, Page
+from furo.render.onboarding import PHOTOS
 
 PAGE = "A empresa Lumen anunciou nesta segunda que vai abrir o código do seu novo robô de cozinha para universidades brasileiras."
 PAGE2 = "Pesquisadores filmaram polvos dando socos em peixes durante caçadas em grupo no Mar Vermelho, segundo o estudo publicado."
@@ -19,6 +20,7 @@ class FakeWeb:
     def __init__(self):
         self.pages = {"https://a.com/1": PAGE, "https://b.com/2": PAGE2, "https://aosfatos.org/3": RUMOR}
         self.no_evidence = False
+        self.photos = {"https://a.com/1": "https://a.com/robo.jpg"}  # the other page has none
 
     async def search(self, query, **k):
         return [] if self.no_evidence else [Hit("https://a.com/1", "Lumen abre código", ""), Hit("https://b.com/2", "Polvos dão socos", "")]
@@ -26,8 +28,14 @@ class FakeWeb:
     async def checks(self, query, limit=5):
         return [] if self.no_evidence else [Hit("https://aosfatos.org/3", "WhatsApp vai cobrar de quem não encaminhar", "false")]
 
+    async def page(self, url):
+        return Page(self.pages[url], self.photos.get(url, "")) if url in self.pages else None
+
     async def read(self, url):
         return self.pages.get(url)
+
+    async def photo(self, url):
+        return (PHOTOS / "tech.jpg").read_bytes()
 
 
 class FakeLLM:
@@ -69,6 +77,8 @@ class FakeLLM:
             return S.Triage(reason="", worth_checking="bom dia" not in user, claim="O WhatsApp vai cobrar de quem não encaminhar a mensagem")
         if kind is S.Ruling:
             return S.Ruling(reasoning="", verdict="false", explanation="É boato antigo, segundo o Aos Fatos.", evidence=[0])
+        if kind is S.PhotoCheck:
+            return S.PhotoCheck(shows="Um robô", reason="", usable=True, x=.6, y=.4)
         if kind is S.Artwork:
             if self.artworks:
                 return self.artworks.pop(0)

@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
 from ..db import now, iso, new_id
-from ..render import ready_made
 from ..language import tr
+from ..render import ready_made
 from ..schemas import Source, Ruling, verdict_label
 from . import onboarding
 
@@ -30,15 +30,27 @@ async def _investigate(n: "Core", claim: str) -> tuple[Ruling, list[Source]]:
     return ruling, [sources[i] for i in ruling.evidence]
 
 
+_MONTHS = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
+
+
+def _clock(n: "Core") -> str:
+    t = now().astimezone(ZoneInfo(n.cfg.timezone))
+    return tr(f"{t:%b} {t.day}, {t.hour}:{t:%M}", f"{t.day} {_MONTHS[t.month - 1]}, {t.hour}:{t:%M}")
+
+
 async def _artwork(n: "Core", claim: str, ruling: Ruling, sources: list[Source]) -> str:
-    label, line = verdict_label(ruling.verdict), sources[0].outlet if sources else tr("Still on it.", "Sigo de olho.")
+    label = verdict_label(ruling.verdict)
+    line = f"{sources[0].outlet}, {_clock(n)}" if sources else f'{tr("Still on it.", "Sigo de olho.")} {_clock(n)}'
+    short = ruling.short.strip() if len(ruling.short.strip()) <= 90 else ""
     sign = ready_made.SIGNS[ruling.verdict]
     pics, _, by_writer = await n.writer.design(
         f'Verdict on a claim that a reader forwarded. The verdict word is the hero, next to the sign <div data-sign="{sign}"></div>. '
-        "The claim must read as a quote being checked, never as furo's own statement. If the subject is serious, be sober and leave Peek out.",
-        "square", [f"“{claim}”", label, line], ready_made.verdict(ruling.verdict, label, claim, line), optional=[tr(*ready_made.CHECKED)])
+        "The claim must read as a quote being checked, never as furo's own statement. The reason and the source go under the verdict."
+        + (" The subject is heavy: no Peek, no halo, nothing playful." if ruling.heavy else ""),
+        "square", [f"“{claim}”", label, line], ready_made.verdict(ruling.verdict, label, claim, line, short, ruling.heavy),
+        optional=[tr(*ready_made.CHECKED), *([short] if short else [])])
     log.info("verdict %s (Writer's artwork: %s)", ruling.verdict, by_writer)
-    return n.save_image(pics[0].png)
+    return n.save_image(pics[0].jpg)
 
 
 def _next_check(checks: int) -> str | None:

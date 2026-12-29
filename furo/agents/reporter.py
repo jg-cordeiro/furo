@@ -7,7 +7,7 @@ from datetime import date, timedelta
 
 from ..language import tr
 from ..llm import LLM
-from ..news import KNOWN_OUTLETS, Hit, News, known, outlet, quote_exists
+from ..news import KNOWN_OUTLETS, Hit, News, known, outlet, printed, quote_exists
 from ..schemas import Selection, Source, Reading, SearchPlan
 from . import prompts
 
@@ -33,16 +33,18 @@ class Reporter:
         return p.queries[:4]
 
     async def read(self, a: Hit, subject: str) -> Source | None:
-        page = await self.web.read(a.url)
-        if not page:
+        found = await self.web.page(a.url)
+        if not found:
             return None
+        page = found.text
         l = await self.llm.structured("agent", prompts.READ, f"Subject: {subject}\nURL: {a.url}\n<page>\n{page}\n</page>", Reading, 2800)
         good = [t for t in l.excerpts if quote_exists(t.quote, page)]
         if len(good) < len(l.excerpts):
             log.info("%s: dropped %d of %d facts, quote not found", outlet(a.url), len(l.excerpts) - len(good), len(l.excerpts))
         if not l.useful or not good:
             return None
-        return Source(url=a.url, outlet=outlet(a.url), title=l.title or a.title, date=l.date or a.date, happened=l.happened, excerpts=good)
+        return Source(url=a.url, outlet=outlet(a.url), title=l.title or a.title, date=l.date or a.date, happened=l.happened, excerpts=good,
+                      photo=found.photo, photo_credit=l.photo_credit.strip() if printed(l.photo_credit, page) else "")
 
     async def _read_many(self, hits: list[Hit], subject: str) -> list[Source]:
         r = await asyncio.gather(*(self.read(a, subject) for a in hits), return_exceptions=True)
