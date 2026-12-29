@@ -183,14 +183,8 @@ class Core:
 
     async def _incoming(self, reader: dict, e: Incoming) -> None:
         command = e.text.strip().casefold().rstrip(".!") if e.kind == "text" else ""
-        if command in ("stop", "pause", "cancel", "parar", "sair", "cancelar"):
-            self.db.run("UPDATE readers SET active=0 WHERE id=?", reader["id"])
-            return await self.tell(reader, tr("Paused. I will not send anything else. Write *start* when you miss me.", "Pausado. Não mando mais nada. Escreva *voltar* quando sentir falta."))
-        if not reader["active"]:
-            if command not in ("start", "resume", "voltar"):
-                return await self.tell(reader, tr("I am paused. Write *start* and the news comes back.", "Estou em pausa por aqui. Escreva *voltar* para eu voltar a mandar notícia."))
+        if not reader["active"]:  # silenced by "It wasn't me": writing to us undoes it
             self.db.run("UPDATE readers SET active=1 WHERE id=?", reader["id"])
-            return await self.tell(reader, tr("I am back. The next edition comes in the morning, or ask for one now.", "Voltei. A próxima edição sai de manhã, ou peça uma agora."))
         await self.whatsapp.mark_read(e.id)
         await self.memory.ensure(reader["id"])
         # whatever was held while the window was closed

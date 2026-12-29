@@ -187,15 +187,31 @@ async def test_invented_quote_is_dropped(n):
     assert sources and all(len(f.excerpts) == 1 and "Inventado" not in f.as_text() for f in sources)
 
 
-async def test_pause_and_resume(n, drain):
+async def test_stop_is_an_ordinary_message(n, drain):
     await onboard(n, drain)
-    says(n, "Parar")
-    await drain(n)
-    n.db.run("DELETE FROM tasks"), n.db.run("UPDATE readers SET created='2000'")
+    talked = []
+
+    async def converse(r):
+        talked.append(r["id"])
+    n.converse = converse
+    for word in ("stop", "Parar"):
+        says(n, word)
+        await drain(n)
+    assert len(talked) == 2 and reader(n)["active"] == 1
+
+
+async def test_writing_undoes_it_was_not_me(n, drain):
+    await onboard(n, drain)
+    n.db.run("DELETE FROM tasks"), n.db.run("UPDATE readers SET created='2000', active=0")
     assert n.tick()["editions"] == 0
-    says(n, "voltar")
+    talked = []
+
+    async def converse(r):
+        talked.append(r["id"])
+    n.converse = converse
+    says(n, "oi")
     await drain(n)
-    assert reader(n)["active"] == 1
+    assert talked and reader(n)["active"] == 1
 
 
 async def test_only_allowed_and_no_duplicates(n):

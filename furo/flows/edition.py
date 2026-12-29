@@ -205,7 +205,7 @@ def _mark_seen(n: "Core", reader: str, urls: list[str]) -> None:
 
 async def send_game(n: "Core", reader: dict, id_: str) -> None:
     j = n.db.one("SELECT * FROM games WHERE id=? AND reader=?", id_, reader["id"])
-    current = n.db.by_id(reader["id"])  # they may have paused while the game was being made
+    current = n.db.by_id(reader["id"])  # they may have been silenced while the game was being made
     if not j or j["sent"] or not current or not current["active"]:
         return
     d, phone = json.loads(j["data"]), reader["phone"]
@@ -305,7 +305,7 @@ def page(n: "Core", item: dict) -> str:
 
 async def send_news(n: "Core", reader: dict, id_: str) -> None:
     row = n.db.one("SELECT * FROM editions WHERE id=? AND reader=?", id_, reader["id"])
-    current = n.db.by_id(reader["id"])  # they may have paused while it was being made
+    current = n.db.by_id(reader["id"])  # they may have been silenced while it was being made
     if not row or row["status"] == "sent" or not current or not current["active"]:
         return
     items, phone = json.loads(row["data"])["items"], reader["phone"]

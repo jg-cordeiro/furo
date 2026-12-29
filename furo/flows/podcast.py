@@ -168,7 +168,7 @@ async def make(n: "Core", reader: dict, story_id: str, format_: str) -> None:
     async with n.lock(f"podcast:{language.current()}:{format_}:{story['data']['url']}"):  # two readers of the same story share one recording
         p = ready(n, story, format_) or await _create(n, story, format_)
     current = n.db.by_id(reader["id"])
-    if current and current["active"]:  # they may have paused while it was being made
+    if current and current["active"]:  # they may have been silenced while it was being made
         await _send(n, reader, story, p)
 
 

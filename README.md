@@ -19,7 +19,7 @@ Made by João and Gervásio for Fly.io's [Hack-mas 2026](https://fly.io/hackmas)
 
 Games are occasional: the reader asks for one, or accepts the invitation that comes with every third edition.
 
-Readers can write `stop` or `parar` to pause, `start` or `voltar` to resume, and `Português` or `English` to change the language at any time.
+Readers can write `Português` or `English` to change the language at any time.
 
 ## How it works
 

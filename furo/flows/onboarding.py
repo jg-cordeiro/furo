@@ -48,8 +48,8 @@ BACK = ("Back to you: what do you want to read about?", "Voltando: que assunto v
 ASK = ("What do you want to see more of?", "O que você quer ver mais?")
 FINISH = ("Got it, I know where to start.", "Fechado, já sei por onde começar.")
 BAKING = ("Your first edition comes out in a few minutes.", "Sua primeira edição sai em uns minutos.")
-CHECKS = ("Got something suspicious? Forward it and I will check it.\n\nTo pause, write *stop*.",
-          "Recebeu algo estranho? Me encaminhe que eu apuro.\n\nPara pausar, escreva *parar*.")
+CHECKS = ("Got something suspicious? Forward it and I will check it.",
+          "Recebeu algo estranho? Me encaminhe que eu apuro.")
 SWITCHED = ("Done. From now on, everything in English.", "Pronto. Daqui em diante, tudo em português.")
 NOTED = ("Noted: {}. It counts from the next edition.", "Anotado: {}. Vale a partir da próxima edição.")
 

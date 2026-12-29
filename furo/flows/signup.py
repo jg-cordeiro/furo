@@ -50,7 +50,7 @@ async def invite(n: "Core", phone: str) -> Outcome:
     reader = n.db.one("SELECT * FROM readers WHERE phone IN (?,?)", *spellings)
     language.use(reader["language"] if reader else language.DEFAULT)
     if reader and not reader["active"]:
-        return "write"  # they asked us to stop: only they can undo it
+        return "write"  # they said it was not them: only they can undo it, by writing
     in_window = bool(reader and n.db.window_open(reader["id"]))
     if not in_window and not n.cfg.template_welcome:
         return "write"

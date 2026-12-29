@@ -59,7 +59,7 @@ export function Signup({ chat }: { chat: string }) {
             <button disabled={state === "sending"}>{state === "sending" ? "Enviando…" : "Receber notícias"}</button>
           </div>
           <p id="error" role="alert" className={styles.error}>{error}</p>
-          <p id="note" className={styles.note}>O furo leva as suas notícias até o WhatsApp, todo dia de manhã. Ao enviar, você aceita receber as mensagens. Para sair, escreva “parar”.</p>
+          <p id="note" className={styles.note}>O furo leva as suas notícias até o WhatsApp, todo dia de manhã. Ao enviar, você aceita receber as mensagens.</p>
         </form>
       )}
     </>

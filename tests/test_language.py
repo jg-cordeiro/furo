@@ -58,9 +58,9 @@ async def test_switch_after_the_welcome_by_text(n, drain):
     says(n, "Português")
     await drain(n)
     assert reader(n)["language"] == "pt" and n.whatsapp.kinds() == ["buttons"]
-    says(n, "stop")
+    says(n, "?", "button", button="old")
     await drain(n)
-    assert "Pausado" in n.whatsapp.sent[-1][1][0]
+    assert "Esse botão" in n.whatsapp.sent[-1][1][0]
 
 
 def test_every_agent_gets_the_rule():
