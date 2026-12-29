@@ -44,7 +44,7 @@ async def test_whole_welcome_in_english(n, drain):
     for args in (("hi",), ("Punch!",), ("I want Science", "button", "hi:topic:science"), ("Espaço", "button", "hi:pick:0")):
         says(n, *args[:2], **({"button": args[2]} if len(args) > 2 else {}))
         await drain(n)
-    ours = [s[1][0] if s[0] in ("buttons", "carousel", "text") else s[1][1] for s in n.whatsapp.sent if s[0] != "sticker"]
+    ours = [s[1][0] if s[0] in ("buttons", "carousel", "text", "link") else s[1][1] for s in n.whatsapp.sent if s[0] != "sticker"]
     assert any("Spot on" in t for t in ours) and "*Your news today.*" in ours and "Want more of which?" in ours
     news = next(s for s in n.whatsapp.sent if s[1][0] == "*Your news today.*")
     assert [t for _, t in news[1][1][0]["buttons"]] == ["Read the story", "Listen"]

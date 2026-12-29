@@ -330,7 +330,8 @@ async def send_news(n: "Core", reader: dict, id_: str) -> None:
                 for c in cards:
                     await n.whatsapp.buttons(phone, c["text"], c["buttons"], c["image"])
             except httpx.HTTPStatusError:
-                await n.whatsapp.text(phone, f"{tr(*NEWS_TEXT)}\n\n{listing}")
+                for x in items:
+                    await n.whatsapp.link(phone, f"*{x['headline']}*\n{x['summary']}", tr("Open the story", "Abrir notícia"), page(n, x))
     n.db.run("UPDATE editions SET status='sent' WHERE id=?", id_)
     stories.mark_sent(n.db, id_)
     n.db.say(reader["id"], "furo", f"{tr(*NEWS_TEXT)}\n\n{listing}")
@@ -412,17 +413,15 @@ async def respond(n: "Core", reader: dict, id_: str, choice: str) -> None:
     if j["kind"] == "gap":
         answer = d["options"][d["correct_index"]]
         opening = tr("Spot on.", "Na mosca.") if correct else tr(f"Not this time. It was *{answer}*.", f"Não foi dessa vez. Era *{answer}*.")
-        caption = (f"{opening}\n\n{d['context']}\n\n"
-                   f"{tr('Source', 'Fonte')}: {d['outlet']}\n{d['url']}\n\n{score}")
+        caption, urls = f"{opening}\n\n{d['context']}\n\n{score}", [(d["url"], "")]
         image = d["images"][1]
     else:
         f = d["items"][d["correct_index"]]
-        real = "\n".join(f"{LETTERS[i]}: {tr('true', 'verdade')}. {x['context']}\n{x['url']}" for i, x in enumerate(d["items"]) if not x["fake"])
+        real = "\n".join(f"{LETTERS[i]}: {tr('true', 'verdade')}. {x['context']}" for i, x in enumerate(d["items"]) if not x["fake"])
         opening = tr("You caught the lie.", "Você pegou a mentira.") if correct else tr("That one was true.", "Essa era verdade.")
-        caption = (f"{opening} {ready_made.was_fake(LETTERS[d['correct_index']])}\n{f['context']}"
-                   f"{chr(10) + f['url'] if f['url'] else ''}\n\n{real}\n\n{score}")
+        caption = (f"{opening} {ready_made.was_fake(LETTERS[d['correct_index']])}\n{f['context']}\n\n{real}\n\n{score}")
+        urls = [(x["url"], f"{LETTERS[i]}: {x['headline']}") for i, x in sorted(enumerate(d["items"]), key=lambda p: not p[1]["fake"])]
         image = d["images"][3]
-    await n.whatsapp.image(reader["phone"], n.url(image), caption)
+    await n.show(reader, caption, urls, n.url(image))
     # counts only once sent: if sending fails, the task repeats and the answer is not lost
     n.db.run("UPDATE games SET answer=?, correct=? WHERE id=? AND answer IS NULL", str(e), int(correct), id_)
-    n.db.say(reader["id"], "furo", caption)

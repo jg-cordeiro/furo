@@ -31,8 +31,8 @@ async def onboard(n, drain):
 async def test_welcome_interest_and_edition(n, drain):
     await onboard(n, drain)
     kinds = n.whatsapp.kinds()
-    assert kinds == ["sticker", "buttons", "buttons", "sticker", "image", "carousel", "buttons", "image", "image", "carousel", "buttons"]
-    assert "Na mosca" in n.whatsapp.sent[4][1][1]
+    assert kinds == ["sticker", "buttons", "buttons", "sticker", "link", "carousel", "buttons", "image", "image", "carousel", "buttons"]
+    assert "Na mosca" in n.whatsapp.sent[4][1][0]
     profile = await n.memory.read(reader(n)["id"], "/profile.md")
     assert "ciência" in profile and "espaço" in profile
     subjects, cards = n.whatsapp.sent[5][1][1], n.whatsapp.sent[9][1][1]
@@ -77,9 +77,10 @@ async def test_answer_games_and_score(n, drain):
         says(n, "x", "button", button=f"game:{j['id']}:{correct_index}")  # a second tap does not count
     await drain(n)
     assert n.db.score(reader(n)["id"]) == (1, 2)
-    captions = [s[1][1] for s in n.whatsapp.sent if s[0] == "image"][3:]  # after the welcome
-    assert "Você pegou a mentira" in captions[0] and "aosfatos.org" in captions[0]
-    assert "Era *o código*" in captions[1] and "Seu placar: 1 de 2" in captions[1]
+    shown = [s[1] for s in n.whatsapp.sent if s[0] == "link"][1:]  # after the welcome
+    lie, gap = next(a for a in shown if "Você pegou a mentira" in a[0]), next(a for a in shown if "Era *o código*" in a[0])
+    assert "aosfatos.org" in lie[1] and lie[3].endswith(".png")  # the button goes under the image
+    assert "Seu placar: 1 de 2" in gap[0] and not any("http" in a[0] for a in shown)
 
 
 async def test_answer_survives_failed_send(n, drain):
@@ -89,14 +90,14 @@ async def test_answer_survives_failed_send(n, drain):
     n.whatsapp.break_next = 1
     await drain(n)
     assert n.db.score(reader(n)["id"])[1] == 1
-    assert n.whatsapp.kinds()[-1] == "image"
+    assert n.whatsapp.kinds()[-1] == "link"
 
 
 async def test_forwarded_message_is_checked(n, drain):
     says(n, "WhatsApp vai cobrar!!", forwarded=True)
     await drain(n)
-    assert n.whatsapp.kinds() == ["text", "image"]
-    assert n.whatsapp.sent[1][1][1].startswith("*Falso.*") and "aosfatos.org" in n.whatsapp.sent[1][1][1]
+    assert n.whatsapp.kinds() == ["text", "link"]
+    assert n.whatsapp.sent[1][1][0].startswith("*Falso.*") and n.whatsapp.sent[1][1][1:3] == ("Ler em aosfatos.org", "https://aosfatos.org/3")
     assert n.db.one("SELECT status FROM fact_checks")["status"] == "closed"
     assert "Falso: O WhatsApp vai cobrar" in await n.memory.read(reader(n)["id"], "/index.md")
 
@@ -133,7 +134,7 @@ async def test_unconfirmed_stays_open_then_returns(n, drain):
     n.db.run("UPDATE fact_checks SET next_check='2000'")
     n.tick()
     await drain(n)
-    assert n.whatsapp.kinds()[3:] == ["image"] and "Lembra que você me perguntou" in n.whatsapp.sent[3][1][1]
+    assert n.whatsapp.kinds()[3:] == ["link"] and "Lembra que você me perguntou" in n.whatsapp.sent[3][1][0]
     assert n.db.one("SELECT status FROM fact_checks")["status"] == "closed"
 
 
@@ -169,7 +170,7 @@ async def test_long_text_and_links_are_checked_without_asking(n, drain):
         n.whatsapp.sent.clear()
         says(n, text)
         await drain(n)
-        assert n.whatsapp.kinds() == ["text", "image"]
+        assert n.whatsapp.kinds() == ["text", "link"]
     assert any("robô de cozinha" in str(q[2]) for q in n.llm.requests if q[1] == "Triage")  # the page was read
 
 

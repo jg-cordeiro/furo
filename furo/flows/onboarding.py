@@ -41,8 +41,8 @@ HELLO = ("Hi, I'm *furo*, your news kid on WhatsApp. I bring you the news every 
 DEMO = ("What do octopuses do to fish? One word is missing, and the story is real.", "O que os polvos dão em peixes? A notícia é real.")
 DEMO_OPTIONS = (["race", "punch", "hug"], ["carona", "socos", "abraços"])  # same order in both: the button only carries the index
 DEMO_ANSWER = 1
-_LINK = "Live Science\nhttps://www.livescience.com/amp/octopuses-punch-fish.html"
-DEMO_FACT = (f"Researchers filmed the punches in the Red Sea.\n\nSource: {_LINK}", f"Pesquisadores filmaram os socos no Mar Vermelho.\n\nFonte: {_LINK}")
+DEMO_LINK = "https://www.livescience.com/amp/octopuses-punch-fish.html"
+DEMO_FACT = ("Researchers filmed the punches in the Red Sea.", "Pesquisadores filmaram os socos no Mar Vermelho.")
 SUBJECTS = ("What do you want to read about? Tap a card or write it.", "Que assunto você quer receber? Toque em um cartão ou escreva.")
 BACK = ("Back to you: what do you want to read about?", "Voltando: que assunto você quer receber?")
 ASK = ("What do you want to see more of?", "O que você quer ver mais?")
@@ -174,8 +174,7 @@ async def button(n: "Core", reader: dict, e: Incoming) -> None:
 async def _demo(n: "Core", reader: dict, choice: int) -> None:
     await _sticker(n, reader, "correct" if choice == DEMO_ANSWER else "wrong")
     caption = (tr("Spot on.", "Na mosca.") if choice == DEMO_ANSWER else tr("Not this time. It was *punch*.", "Não foi dessa vez. Era *socos*.")) + f" {tr(*DEMO_FACT)}"
-    await n.whatsapp.image(reader["phone"], picture(n, "demo-reveal"), caption)
-    n.db.say(reader["id"], "furo", caption)
+    await n.show(reader, caption, [(DEMO_LINK, "")], picture(n, "demo-reveal"))
     _go(n, reader["id"], "topics")  # from here on a retry must not play the game again
     await asyncio.sleep(PAUSE)
     await _subjects(n, reader)

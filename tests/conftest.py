@@ -124,6 +124,7 @@ class FakeVoice:
 @pytest.fixture(autouse=True)
 def _no_pause(monkeypatch):
     monkeypatch.setattr("furo.flows.onboarding.PAUSE", 0)
+    monkeypatch.setattr("furo.flows.core.PAUSE", 0)
 
 
 @pytest.fixture(autouse=True)

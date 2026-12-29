@@ -25,7 +25,7 @@ async def test_typed_answer_and_double_tap(n, drain):
     await drain(n)
     says(n, "Abraços!")
     await drain(n)
-    assert "Era *socos*" in n.whatsapp.sent[4][1][1] and n.whatsapp.kinds()[-1] == "carousel"
+    assert "Era *socos*" in n.whatsapp.sent[4][1][0] and n.whatsapp.kinds()[-1] == "carousel"
     says(n, "socos", "button", button="hi:demo:1")
     await drain(n)
     assert "Vale a primeira" in n.whatsapp.sent[-1][1][0]

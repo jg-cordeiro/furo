@@ -10,6 +10,7 @@ from collections import defaultdict
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
+import httpx
 from langchain_core.messages import HumanMessage
 
 from ..agents.archivist import Archivist
@@ -20,7 +21,7 @@ from ..agents.writer import Writer
 from ..agents import prompts
 from ..agents.podcaster import Podcaster
 from ..agents.reporter import Reporter
-from .. import interest, language, stories
+from .. import interest, language, links, stories
 from ..config import Config
 from ..db import Database, now, iso, new_id
 from ..language import tr
@@ -33,6 +34,7 @@ from ..whatsapp import Incoming, WhatsApp
 from . import edition, fact_check, onboarding, podcast
 
 log = logging.getLogger(__name__)
+PAUSE = 1.5  # seconds between two messages: WhatsApp may swap messages sent together
 
 class Core:
     def __init__(self, cfg: Config, db: Database, memory: Memory, llm: LLM, web: News, whatsapp: WhatsApp, render: Renderer, voice: Voice):
@@ -73,6 +75,36 @@ class Core:
     async def tell(self, reader: dict, text: str) -> None:
         await self.whatsapp.text(reader["phone"], text)
         self.db.say(reader["id"], "furo", text)
+
+    async def show(self, reader: dict, text: str, urls: list[tuple[str, str]], image: str | None = None) -> None:
+        """A message with its links as buttons. urls: (address, text of its message). The first one goes with `text`, under the image;
+        WhatsApp takes one link button per message, so each of the others is a short message of its own."""
+        phone, ours = reader["phone"], self.cfg.site_url.rstrip("/") + "/"
+        urls = [(u, t) for i, (u, t) in enumerate(urls) if u and u not in {x for x, _ in urls[:i]}]
+        said = "\n".join([text, *(u for u, _ in urls)])  # the conversation agent still needs the addresses
+
+        async def plain(t: str) -> None:
+            await (self.whatsapp.image(phone, image, t) if image else self.whatsapp.text(phone, t))
+
+        if not urls:
+            await plain(text)
+        else:
+            (url, _), body = urls[0], text
+            if not image and len(text) > 1024:  # more than a message with a button holds
+                await self.whatsapp.text(phone, text)
+                body = tr("The source:", "A fonte:")
+            try:
+                await self.whatsapp.link(phone, body or tr("Here it is:", "Aqui está:"), links.button(url, ours), url, image)
+            except httpx.HTTPStatusError as ex:
+                log.warning("link button refused (%s): sending the link as text", ex.response.status_code)
+                await plain(f"{body}\n\n{url}")
+        self.db.say(reader["id"], "furo", said)
+        for url, t in urls[1:]:
+            await asyncio.sleep(PAUSE)
+            try:
+                await self.whatsapp.link(phone, t, links.button(url, ours), url)
+            except httpx.HTTPError as ex:  # the main message is out: repeating the task would send it twice
+                log.warning("extra link not sent: %s", type(ex).__name__)
 
     # ── incoming ──
     def receive(self, e: Incoming, key: str) -> bool:
@@ -194,7 +226,8 @@ class Core:
         r, opened = await converse(agent, Context(reader["id"], self), self.db.conversation(reader["id"]))
         if any(p.startswith("/stories/") for p in opened):  # they talked about a story: that is interest too
             stories.mark_asked(self.db, reader["id"], [s["id"] for s in stories.activity(self.db, reader["id"]) if interest.path(s) in opened])
-        await self.tell(reader, r or tr("I got lost. Can you say it another way?", "Me perdi aqui. Pode dizer de outro jeito?"))
+        text, urls = links.extract(r or tr("I got lost. Can you say it another way?", "Me perdi aqui. Pode dizer de outro jeito?"))
+        await self.show(reader, text, [(u, tr("Another link:", "Outro link:")) for u in urls])
         self.db.enqueue("archive", reader["id"])
         self.wake.set()
 

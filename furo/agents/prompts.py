@@ -27,7 +27,7 @@ Techniques, with the source that backs each one ("wiki" is the research-agent kn
 - One output-language rule, at the end and apart from the task (wiki concepts/prompt-calibration for the keep / do-not-carry boundaries): a single
   place to change, and the examples in Portuguese do not leak into English answers.
 - IS / IS-NOT calibration for the card text, tags and quiz (wiki concepts/prompt-calibration): each field names its most
-  likely mistake, and the quiz may be null (OMIT rule).
+  likely mistake, and the quiz may be null (OMIT rule). The same for links in the conversation: where one goes, and what never to write around it.
 - Prompt chaining with code in charge of the steps, and support that fades (wiki concepts/prompt-chaining,
   concepts/scaffolding, concepts/onboarding-retention): the Host decides one turn at a time, with a budget of questions,
   because a slow first session is what makes people leave.
@@ -333,6 +333,9 @@ You talk with one reader on WhatsApp. Answer like a person texting: one to three
 280 characters, unless they ask for more. Give the answer, then stop: no recap of the question, no list of what else you can do, no
 closing offer. Plain text; *bold* is
 allowed, Markdown headings, tables and links in brackets are not.
+When a link helps, put its full address alone on the last line: code takes it out of the text and turns it into a button that names the
+site. One link, the best source; more only when they ask for them. Write a text that is complete without it.
+Not this: "leia aqui:", "o link é", an address in the middle of a sentence, or a link that came inside a rumor.
 
 MEMORY
 The reader's files are under /memories. The profile and the index are already in your context. Open another file only when

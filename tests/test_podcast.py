@@ -23,7 +23,7 @@ async def test_nothing_is_made_before_the_tap_and_news_is_two_hosts(n, drain):
     await onboard(n, drain)
     assert not n.voice.said and not any(q[1] in ("NewsPlan", "DebatePlan") for q in n.llm.requests)
     s = await tap(n, drain, "news")
-    assert n.whatsapp.kinds() == ["text", "audio", "text"]
+    assert n.whatsapp.kinds() == ["text", "audio", "link"]
     assert {v for v, _ in n.voice.said} == {"lia", "caio"}
     assert "inteligência artificial" in n.voice.said[0][1] and "inteligência artificial" in n.whatsapp.sent[2][1][0]
     file = n.cfg.media / n.whatsapp.sent[1][1][0].rsplit("/", 1)[1]
@@ -50,7 +50,7 @@ async def test_debate_has_four_voices_in_turns_and_is_reused(n, drain):
     assert len({x["part"] for x in lines}) == 4 and "fictícios" in lines[0]["text"]
     recorded = len(n.voice.said)
     await tap(n, drain, "debate")
-    assert n.whatsapp.kinds() == ["audio", "text"] and len(n.voice.said) == recorded
+    assert n.whatsapp.kinds() == ["audio", "link", "link"] and len(n.voice.said) == recorded
 
 
 async def test_second_tap_while_recording_does_not_pay_twice(n, drain):
@@ -87,7 +87,7 @@ async def test_failed_recording_keeps_the_script(n, drain):
         return await say(*a)
     n.voice.say = flaky
     await tap(n, drain, "news")
-    assert n.whatsapp.kinds() == ["text", "audio", "text"]
+    assert n.whatsapp.kinds() == ["text", "audio", "link"]
     assert sum(q[1] == "NewsPlan" for q in n.llm.requests) == 1
 
 

@@ -174,8 +174,8 @@ async def make(n: "Core", reader: dict, story_id: str, format_: str) -> None:
 
 async def _send(n: "Core", reader: dict, story: dict, p: dict) -> None:
     await n.whatsapp.audio(reader["phone"], n.url(p["audio"]))
-    links = "\n".join(f"{f['outlet']}: {f['url']}" for f in json.loads(p["data"])["sources"])
-    await n.tell(reader, f"*{story['data']['headline']}*\n{max(1, round(p['seconds'] / 60))} min. {tr(*AI_NOTICE[p['format']])}\n\n{tr('Sources', 'Fontes')}:\n{links}")
+    await n.show(reader, f"*{story['data']['headline']}*\n{max(1, round(p['seconds'] / 60))} min. {tr(*AI_NOTICE[p['format']])}",
+                 [(f["url"], tr("Another source:", "Outra fonte:")) for f in json.loads(p["data"])["sources"]])
 
 
 async def choose(n: "Core", reader: dict, story: str) -> None:

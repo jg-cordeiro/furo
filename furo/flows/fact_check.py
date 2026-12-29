@@ -108,12 +108,10 @@ async def report(n: "Core", reader: dict, id_: str) -> None:
         if n.cfg.template_followup:
             await n.whatsapp.template_text(reader["phone"], n.cfg.template_followup, [a["claim"]], f"open:{id_}")
         return
-    sources = "".join(f"\n{f['outlet']}: {f['url']}" for f in d["sources"])
     opening = tr(f"Remember asking me whether “{a['claim']}”? Now I have an answer.\n\n", f"Lembra que você me perguntou se “{a['claim']}”? Agora tenho resposta.\n\n") if d["followup"] else ""
-    text = f"{opening}*{verdict_label(a['verdict'])}.* {d['explanation']}{chr(10) + sources if sources else ''}"
-    await n.whatsapp.image(reader["phone"], n.url(d["images"][0]), text)
+    text = f"{opening}*{verdict_label(a['verdict'])}.* {d['explanation']}"
+    await n.show(reader, text, [(f["url"], tr("Another source:", "Outra fonte:")) for f in d["sources"]], n.url(d["images"][0]))
     n.db.run("UPDATE fact_checks SET status=? WHERE id=?", "open" if is_open else "closed", id_)
-    n.db.say(reader["id"], "furo", text)
     if is_open:
         await n.whatsapp.buttons(reader["phone"], tr("I will keep an eye on it and come back with an answer.", "Fico de olho nessa e volto quando tiver resposta."),
                                  [(f"check:{id_}:drop", tr("No need", "Não precisa"))])
