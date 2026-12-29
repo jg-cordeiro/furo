@@ -4,7 +4,7 @@ name: deploy
 on:
   push:
     branches: [main]
-    paths: [furo/**, tests/**, deploy/**, pyproject.toml, uv.lock, .github/workflows/deploy.yml]
+    paths: [furo/**, bridge/**, tests/**, deploy/**, pyproject.toml, uv.lock, .github/workflows/deploy.yml]
   workflow_dispatch:
 permissions:
   contents: read

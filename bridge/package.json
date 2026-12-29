@@ -1,0 +1,14 @@
+{
+  "name": "furo-groups",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "pair": "node bridge.js --pair",
+    "start": "node bridge.js"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "7.3.1",
+    "pino": "10.4.0",
+    "qrcode-terminal": "0.12.0"
+  }
+}

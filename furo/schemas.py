@@ -237,6 +237,24 @@ class SpeechCheck(LLMOutput):
     unsupported: list[str] = Field(max_length=5, description="Factual statements that no source supports. Empty when there are none.")
 
 
+class GroupPlan(LLMOutput):
+    source: int = Field(description="Index of the story the group will talk about.")
+    news: str = Field(description="What happened, in one or two sentences with the outlet named. Only facts from that source.")
+    question: str = Field(description="The question for the group, up to 120 characters.")
+    name: str = Field(description="Name of the group, 2 to 4 words.")
+
+
+class MediatorTurn(LLMOutput):
+    reason: str = Field(description="One sentence: what the people are doing now, and what would be lost if furo said nothing.")
+    move: Literal["silent", "answer", "check", "bridge", "moderate"]
+    text: str = Field(description="What furo writes in the group, up to 280 characters. Empty for silent and check.")
+    claim: str = Field(description="For check: the one fact to verify, neutral and complete. Otherwise empty.")
+
+
+class GroupSummary(LLMOutput):
+    text: str = Field(description="The closing message, up to 600 characters.")
+
+
 class HostTurn(LLMOutput):
     reason: str = Field(description="One sentence: what the reader just told you, and what is still worth knowing.")
     interests: list[str] = Field(max_length=3, description="Subjects the reader asked for in the last message, in the reader's language, 1 to 5 words each. Usually one; empty if none.")

@@ -15,6 +15,7 @@ Made by João and Gervásio for Fly.io's [Hack-mas 2026](https://fly.io/hackmas)
 | **Qual é a falsa?** (which one is fake?) | A carousel with three headlines, two true and one false. The false one is a debunked rumor or a company that does not exist |
 | **Manchete furada** (headline with a hole) | A real headline with a hole in it and three buttons |
 | **Forward it, furo checks it** | Text, a screenshot or audio becomes a sourced verdict: true, false, missing context or unconfirmed. Unconfirmed claims are checked again for about a week, and furo returns when it knows |
+| **Groups** | furo invites readers who share an interest to a WhatsApp group, opens the subject and then moderates: quiet by default, it checks disputed facts and closes with a summary |
 | **Conversation** | It answers questions about the news and remembers what you like |
 
 Games are occasional: the reader asks for one, or accepts the invitation that comes with every third edition.
@@ -40,6 +41,7 @@ WhatsApp ⇄ Kapso ⇄ server ─→ queue (SQLite)
 | Checker | Sees only the claim and the source, and gives the verdict | `furo/agents/checker.py` |
 | Writer | Writes the news and the games, and designs the images in HTML/CSS | `furo/agents/writer.py` |
 | Podcaster | Plans the episode, then plays each host, moderator and specialist as a separate agent | `furo/agents/podcaster.py` |
+| Mediator | Moderates a group and decides when to stay silent | `furo/agents/mediator.py` |
 | Archivist | Decides what is worth remembering | `furo/agents/archivist.py` |
 
 All prompts are in `furo/agents/prompts.py`.
@@ -51,6 +53,8 @@ All prompts are in `furo/agents/prompts.py`.
 **The podcast.** `furo/flows/podcast.py` gives the turns and keeps the time. Each line is checked against the sources before the next speaker hears it. `furo/voice.py` records it with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), an open model that runs on the server's CPU, with a cast for each language. Every episode says that the voices are AI. A recording is reused when another reader asks for the same story.
 
 **The welcome.** Code owns the steps (`furo/flows/onboarding.py`) and the Host only decides what to ask. The pictures are ready-made; after editing `furo/render/onboarding.py`, run `uv run furo render-onboarding`.
+
+**The groups.** The Mediator suggests one move after each pause, and `furo/flows/group.py` limits how often furo may speak. Groups use a second number and an unofficial connection, with the risks described in [bridge/README.md](bridge/README.md).
 
 **The language.** `readers.language` is one setting per reader: `en` (default) or `pt`. The first message has a button to change it, and the reader can also ask in the conversation. `furo/language.py` applies it to each task: `prompt()` adds the output language to the end of every agent's system prompt, and `tr(english, portuguese)` picks our own texts, the pictures, the voices, the templates and the country of the news search. The page follows the language of the story (`web/lib/texts.ts`).
 

@@ -14,6 +14,8 @@ def button(url: str, ours: str = "") -> str:
     """The title of the button, up to 20 characters. It names the outlet, so the text does not have to."""
     if ours and url.startswith(ours):
         return tr("Open the story", "Abrir notícia")
+    if url.startswith("https://chat.whatsapp.com/"):
+        return tr("Join the group", "Entrar no grupo")
     name = outlet(url)
     options = (tr(f"Read on {name}", f"Ler em {name}"), name, tr("Open the source", "Abrir fonte"))
     return next(o for o in options if name and len(o) <= 20 or o is options[-1])

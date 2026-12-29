@@ -41,6 +41,10 @@ class Config(BaseSettings):
     template_welcome: str = ""  # the first message to who left a number on the site
     daily_invitations: int = 200
 
+    # WhatsApp groups (bridge/), on a number of their own
+    groups_url: str = "http://127.0.0.1:8090"
+    groups_secret: str = ""
+
     # Server
     public_url: str = "http://localhost:8080"
     tick_secret: str = ""

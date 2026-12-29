@@ -17,6 +17,7 @@ from ..agents.archivist import Archivist
 from ..agents.checker import Checker
 from ..agents.furo import Context, converse, create_furo
 from ..agents.host import Host
+from ..agents.mediator import Mediator
 from ..agents.writer import Writer
 from ..agents import prompts
 from ..agents.podcaster import Podcaster
@@ -24,6 +25,7 @@ from ..agents.reporter import Reporter
 from .. import costs, interest, language, links, stories
 from ..config import Config
 from ..db import Database, now, iso, new_id
+from ..groups import Groups
 from ..language import tr
 from ..llm import LLM
 from ..memory import Memory
@@ -31,17 +33,18 @@ from ..news import News
 from ..render import Renderer
 from ..voice import Voice
 from ..whatsapp import Incoming, WhatsApp
-from . import edition, fact_check, onboarding, podcast
+from . import edition, fact_check, group, onboarding, podcast
 
 log = logging.getLogger(__name__)
 PAUSE = 1.5  # seconds between two messages: WhatsApp may swap messages sent together
 
 class Core:
-    def __init__(self, cfg: Config, db: Database, memory: Memory, llm: LLM, web: News, whatsapp: WhatsApp, render: Renderer, voice: Voice):
+    def __init__(self, cfg: Config, db: Database, memory: Memory, llm: LLM, web: News, whatsapp: WhatsApp, render: Renderer, voice: Voice, groups: Groups | None = None):
         self.cfg, self.db, self.memory, self.llm, self.whatsapp, self.render = cfg, db, memory, llm, whatsapp, render
         self.reporter, self.checker = Reporter(llm, web), Checker(llm)
         self.writer, self.archivist = Writer(llm, render), Archivist(llm, memory, db)
         self.host = Host(llm)
+        self.mediator, self.groups = Mediator(llm), groups
         self.podcaster, self.voice = Podcaster(llm), voice
         self.wake = asyncio.Event()
         self._locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
@@ -138,6 +141,9 @@ class Core:
 
     # ── execution ──
     async def execute(self, t: dict) -> None:
+        if t["kind"].startswith("group_"):  # belongs to a group, not to one reader
+            costs.task(t["kind"], t["id"], None)
+            return await group.execute(self, t)
         reader = self.db.by_id(t["reader"]) if t["reader"] else None
         if not reader:
             return

@@ -4,6 +4,7 @@
   furo doctor                 say what is missing, without showing keys
   furo simulate               talk in the terminal, without WhatsApp
   furo costs [--days 7]       what OpenAI cost, by day, model, step and task
+  furo start-group TOPIC PHONES   invite these readers to a group about a subject
   furo render-onboarding      redraw the pictures a new reader gets
   furo get-voice              download the model that speaks the podcasts (350 MB)
   furo test-carousel PHONE    send a test carousel through Kapso
@@ -215,6 +216,19 @@ async def _costs(days: int) -> int:
     return 0
 
 
+async def _start_group(topic: str, phones: list[str]) -> int:
+    """Leaves the task in the queue: the running server does the rest."""
+    from .db import Database
+    db = Database(config().db)
+    readers = {p: (db.one("SELECT id FROM readers WHERE phone=?", p) or {}).get("id") for p in phones}
+    if missing := [p for p, r in readers.items() if not r]:
+        print(f"Not readers: {', '.join(missing)}")
+        return 1
+    db.enqueue("group_start", None, {"topic": topic, "readers": list(readers.values())})
+    print("Requested. The invitations go out in about a minute.")
+    return 0
+
+
 async def _templates(handle: str | None) -> int:
     c, error = config(), 0
     if not c.kapso_waba_id:
@@ -239,6 +253,9 @@ def main() -> None:
     s.add_parser("doctor")
     s.add_parser("simulate")
     s.add_parser("costs").add_argument("--days", type=int, default=7)
+    g = s.add_parser("start-group")
+    g.add_argument("topic")
+    g.add_argument("phones", nargs="+")
     s.add_parser("render-onboarding")
     s.add_parser("get-voice")
     s.add_parser("test-carousel").add_argument("phone")
@@ -253,5 +270,5 @@ def main() -> None:
         return
     if x.cmd == "simulate":
         logging.getLogger().setLevel(logging.WARNING)
-    raise SystemExit(asyncio.run({"doctor": _doctor, "costs": lambda: _costs(x.days), "simulate": _simulate, "get-voice": _get_voice, "render-onboarding": _render_onboarding, "register-webhook": _webhook,
+    raise SystemExit(asyncio.run({"doctor": _doctor, "start-group": lambda: _start_group(x.topic, x.phones), "costs": lambda: _costs(x.days), "simulate": _simulate, "get-voice": _get_voice, "render-onboarding": _render_onboarding, "register-webhook": _webhook,
                                   "test-carousel": lambda: _test_carousel(x.phone), "create-templates": lambda: _templates(x.handle)}[x.cmd]()))

@@ -53,6 +53,13 @@ CREATE INDEX IF NOT EXISTS visits_story ON visits(story);
 CREATE TABLE IF NOT EXISTS preferences(
   reader TEXT NOT NULL, topic TEXT NOT NULL, name TEXT NOT NULL, level TEXT NOT NULL CHECK(level IN ('more','keep','less','avoid')),
   at TEXT NOT NULL, PRIMARY KEY(reader, topic));
+CREATE TABLE IF NOT EXISTS groups(
+  id TEXT PRIMARY KEY, task INTEGER UNIQUE NOT NULL, topic TEXT NOT NULL, question TEXT NOT NULL, opening TEXT NOT NULL, invite TEXT NOT NULL,
+  language TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('inviting','open','closed')), closes TEXT, created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS group_invites(grp TEXT NOT NULL, reader TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY(grp, reader));
+CREATE TABLE IF NOT EXISTS group_people(grp TEXT NOT NULL, person TEXT NOT NULL, PRIMARY KEY(grp, person));
+CREATE TABLE IF NOT EXISTS group_messages(
+  id TEXT UNIQUE, grp TEXT NOT NULL, sender TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS llm_calls(
   id INTEGER PRIMARY KEY, at TEXT NOT NULL, reader TEXT, task TEXT, task_id INTEGER, role TEXT NOT NULL, step TEXT NOT NULL,
   asked TEXT NOT NULL, model TEXT, status TEXT NOT NULL, seconds REAL NOT NULL, input INTEGER NOT NULL, cached INTEGER NOT NULL,
@@ -182,3 +189,4 @@ class Database:
         self.run("DELETE FROM tasks WHERE status='done' AND run_after<?", iso(now() - timedelta(days=7)))
         self.run("DELETE FROM events WHERE at<?", iso(now() - timedelta(days=7)))
         self.run("DELETE FROM messages WHERE at<?", iso(now() - timedelta(days=60)))
+        self.run("DELETE FROM group_messages WHERE at<?", iso(now() - timedelta(days=7)))

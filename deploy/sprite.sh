@@ -18,7 +18,7 @@ fi
 [ -n "$url" ] || { echo "Could not find the Sprite's URL. The first deploy runs from a machine that has .env."; exit 1; }
 
 echo "── code"
-COPYFILE_DISABLE=1 tar czf - --exclude __pycache__ --exclude .DS_Store pyproject.toml uv.lock furo |
+COPYFILE_DISABLE=1 tar czf - --exclude __pycache__ --exclude .DS_Store --exclude node_modules --exclude .env pyproject.toml uv.lock furo bridge |
   fly sprites exec "${on[@]}" --stdin -- sh -c 'mkdir -p "$HOME/furo" && cd "$HOME/furo" && rm -rf furo && tar xzf -'
 
 if [ -f .env ]; then
@@ -40,6 +40,13 @@ fly sprites exec "${on[@]}" --no-stdin --timeout 15m -- sh -lc '
   # The Sprite URL goes to the service named "http"
   sprite-env service register http --port 8080 --protocol http --cwd "$HOME/furo" -- "$HOME/furo/.venv/bin/furo" serve --port 8080
   sprite-env service restart http
+  # Groups run only after a number is linked (bridge/README.md). The bridge gets its own secret and no other key.
+  if [ -f data/groups/session/creds.json ]; then
+    (umask 077; grep "^GROUPS_SECRET=" .env > bridge/.env)
+    (cd bridge && npm ci --omit=dev --no-audit --no-fund)
+    sprite-env service register groups --cwd "$HOME/furo/bridge" -- "$(mise which node 2>/dev/null || command -v node)" --env-file=.env bridge.js
+    sprite-env service restart groups
+  fi
 '
 
 if [ -f .env ]; then

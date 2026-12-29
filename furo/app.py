@@ -15,8 +15,10 @@ from langgraph.store.sqlite.aio import AsyncSqliteStore
 from . import costs, site
 from .config import Config, config
 from .db import Database
+from .flows import group
 from .flows.core import Core, work
 from .llm import OpenAI
+from .groups import Groups
 from .memory import Memory
 from .news import News
 from .render import Renderer
@@ -28,7 +30,7 @@ MEDIA_TYPES = {"png": "image/png", "webp": "image/webp", "mp3": "audio/mpeg"}
 
 
 @asynccontextmanager
-async def assemble(cfg: Config, *, llm=None, web=None, whatsapp=None, voice=None):
+async def assemble(cfg: Config, *, llm=None, web=None, whatsapp=None, voice=None, groups=None):
     """Starts every part. Tests swap the LLM, news and WhatsApp for fakes."""
     cfg.data_dir.mkdir(parents=True, exist_ok=True)
     render = Renderer()
@@ -36,7 +38,7 @@ async def assemble(cfg: Config, *, llm=None, web=None, whatsapp=None, voice=None
         await store.setup()
         try:
             db = Database(cfg.db)
-            yield Core(cfg, db, Memory(store), llm or OpenAI(cfg, costs.save_to(db)), web or News(cfg, http), whatsapp or WhatsApp(cfg, http), render, voice or Kokoro(cfg.voice_dir))
+            yield Core(cfg, db, Memory(store), llm or OpenAI(cfg, costs.save_to(db)), web or News(cfg, http), whatsapp or WhatsApp(cfg, http), render, voice or Kokoro(cfg.voice_dir), groups or Groups(cfg, http))
         finally:
             await render.close()
 
@@ -96,6 +98,14 @@ def create_app(cfg: Config | None = None, **parts) -> FastAPI:
         if not cfg.tick_secret or not hmac.compare_digest(given.encode(), cfg.tick_secret.encode()):
             raise HTTPException(401)
         return app.state.n.tick()
+
+    @app.post("/groups")
+    async def groups(req: Request):
+        """What happens in the groups, from the bridge on this same machine."""
+        given = req.headers.get("authorization", "").removeprefix("Bearer ")
+        if not cfg.groups_secret or not hmac.compare_digest(given.encode(), cfg.groups_secret.encode()):
+            raise HTTPException(401)
+        return {"added": group.receive(app.state.n, await req.json())}
 
     @app.get("/media/{name}")
     async def media(name: str):

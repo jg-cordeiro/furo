@@ -35,7 +35,7 @@ _task: ContextVar[dict] = ContextVar("task", default={})
 _step: ContextVar[tuple[str, str]] = ContextVar("step", default=("", ""))
 
 
-def task(kind: str, id_: int, reader: str) -> None:
+def task(kind: str, id_: int, reader: str | None) -> None:
     """Called by Core.execute: every call below belongs to this task."""
     _task.set({"task": kind, "task_id": id_, "reader": reader})
 
