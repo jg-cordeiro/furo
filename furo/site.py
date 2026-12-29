@@ -67,7 +67,7 @@ async def read(req: Request, s: dict = Depends(_story)):
     q, played = d.get("quiz"), n.db.one("SELECT answer FROM games WHERE id=?", f"quiz-{s['id']}")
     others = n.db.all("SELECT token,data FROM stories WHERE edition=? AND id<>? ORDER BY position", s["edition"], s["id"])
     return {"headline": d["headline"], "summary": d["summary"], "article": d["article"], "outlet": d["outlet"], "url": d["url"], "day": s["day"],
-            "topic": s["topic"], "feedback": s["feedback"], "whatsapp": "".join(c for c in n.cfg.whatsapp_number if c.isdigit()),
+            "topic": s["topic"], "feedback": s["feedback"], "language": d.get("language", "pt"), "whatsapp": "".join(c for c in n.cfg.whatsapp_number if c.isdigit()),
             # the answer leaves the server only after the reader plays
             "quiz": q and {"before": q["before"], "after": q["after"], "options": q["options"],
                            "result": _quiz_result(q, int(played["answer"])) if played else None},
@@ -103,7 +103,7 @@ def _challenge(n, s: dict) -> dict | None:
 
 def _challenge_view(n, g: dict, reader: str) -> dict:
     d, answered = json.loads(g["data"]), g["answer"] is not None
-    out = {"status": "ready", "headlines": [x["headline"] for x in d["items"]], "result": None}
+    out = {"status": "ready", "language": d.get("language", "pt"), "headlines": [x["headline"] for x in d["items"]], "result": None}
     if answered:
         out["result"] = {"choice": int(g["answer"]), "correct": bool(g["correct"]), "correct_index": d["correct_index"], "score": _score(n, reader),
                          "items": [{k: x[k] for k in ("headline", "context", "outlet", "url", "fake")} for x in d["items"]]}

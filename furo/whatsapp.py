@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 
 import httpx
 
+from . import language
 from .config import Config
 
 log = logging.getLogger(__name__)
@@ -111,6 +112,10 @@ class WhatsApp:
     async def image(self, phone: str, url: str, caption: str) -> dict:
         return await self._post({**self._to(phone), "type": "image", "image": {"link": url, "caption": caption[:1024]}})
 
+    async def audio(self, phone: str, url: str) -> dict:
+        """MP3, up to 16 MB. It takes no caption."""
+        return await self._post({**self._to(phone), "type": "audio", "audio": {"link": url}})
+
     async def sticker(self, phone: str, url: str) -> dict:
         """WebP, 512×512, up to 500 KB when animated. It takes no caption."""
         return await self._post({**self._to(phone), "type": "sticker", "sticker": {"link": url}})
@@ -130,14 +135,14 @@ class WhatsApp:
 
     async def carousel(self, phone: str, text: str, cards: list[dict]) -> dict:
         """Interactive carousel, without a template. Only inside the 24h window.
-        cards: [{image, text?, button, id | url}]. Every card must have the same kind of button."""
+        cards: [{image, text?, button, id | url}] or [{image, text?, buttons: [(id, title)]}]. Every card must have the same kind and number of buttons."""
         cs = []
         for n, c in enumerate(cards):
             # Meta uses "cta_url" as the card type even when the buttons are quick replies
             item = {"card_index": n, "type": "cta_url", "header": {"type": "image", "image": {"link": c["image"]}},
                     "action": _link(c["button"], c["url"]) if c.get("url") else
                     {"buttons": [{"type": "quick_reply", "quick_reply": {"id": i["reply"]["id"], "title": i["reply"]["title"]}}
-                                 for i in _buttons([(c["id"], c["button"])])]}}
+                                 for i in _buttons(c.get("buttons") or [(c["id"], c["button"])])]}}
             if c.get("text"):
                 item["body"] = {"text": c["text"][:160]}
             cs.append(item)
@@ -162,7 +167,7 @@ class WhatsApp:
 
     async def _template(self, phone: str, name: str, comps: list[dict]) -> dict:
         return await self._post({**self._to(phone), "type": "template", "template": {
-            "name": name, "language": {"code": self.cfg.template_language}, "components": comps}})
+            "name": name, "language": {"code": language.LOCALES[language.current()]}, "components": comps}})
 
     async def download(self, url: str, limit: int = 8_000_000) -> tuple[bytes, str]:
         if not url.startswith("https://"):

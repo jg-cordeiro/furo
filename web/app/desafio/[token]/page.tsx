@@ -3,21 +3,29 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Challenge } from "@/components/challenge";
 import { getStory } from "@/lib/api";
+import { texts } from "@/lib/texts";
 
-export const metadata: Metadata = { title: "Qual é a falsa? | furo" };
+type Props = { params: Promise<{ token: string }> };
 
-export default async function ChallengePage({ params }: { params: Promise<{ token: string }> }) {
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const story = await getStory((await params).token);
+  return story ? { title: `${texts(story.language).fake} | furo` } : {};
+}
+
+export default async function ChallengePage({ params }: Props) {
   const { token } = await params;
-  if (!(await getStory(token))) notFound();
+  const story = await getStory(token);
+  if (!story) notFound();
+  const t = texts(story.language);
   return (
-    <main className="page">
+    <main className="page" lang={t.locale}>
       <header className="top">
         <img src="/logo.svg" alt="furo" width={112} height={62} />
       </header>
-      <h1>Qual é a falsa?</h1>
-      <Challenge token={token} />
-      <nav aria-label="Voltar">
-        <Link href={`/n/${token}`} prefetch={false}>Voltar para a notícia</Link>
+      <h1>{t.fake}</h1>
+      <Challenge token={token} language={story.language} />
+      <nav aria-label={t.back}>
+        <Link href={`/n/${token}`} prefetch={false}>{t.back}</Link>
       </nav>
     </main>
   );

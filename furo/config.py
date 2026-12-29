@@ -40,7 +40,6 @@ class Config(BaseSettings):
     template_news: str = ""
     template_welcome: str = ""  # the first message to who left a number on the site
     daily_invitations: int = 200
-    template_language: str = "pt_BR"
 
     # Server
     public_url: str = "http://localhost:8080"
@@ -50,6 +49,7 @@ class Config(BaseSettings):
     site_secret: str = ""
     whatsapp_number: str = ""  # the number readers write to, for the way back from the page
     data_dir: Path = Path("data")
+    voice_dir: Path = Path("data/voice")  # the Kokoro model, from `furo get-voice`
     timezone: str = "America/Sao_Paulo"
     edition_hour: int = 8
     allowed_readers: str = ""  # phone numbers separated by commas; empty = anyone

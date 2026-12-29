@@ -20,20 +20,22 @@ from .llm import OpenAI
 from .memory import Memory
 from .news import News
 from .render import Renderer
+from .voice import Kokoro
 from .whatsapp import WhatsApp, signature_ok, parse_event
 
 log = logging.getLogger(__name__)
+MEDIA_TYPES = {"png": "image/png", "webp": "image/webp", "mp3": "audio/mpeg"}
 
 
 @asynccontextmanager
-async def assemble(cfg: Config, *, llm=None, web=None, whatsapp=None):
+async def assemble(cfg: Config, *, llm=None, web=None, whatsapp=None, voice=None):
     """Starts every part. Tests swap the LLM, news and WhatsApp for fakes."""
     cfg.data_dir.mkdir(parents=True, exist_ok=True)
     render = Renderer()
     async with httpx.AsyncClient() as http, AsyncSqliteStore.from_conn_string(str(cfg.data_dir / "memory.db")) as store:
         await store.setup()
         try:
-            yield Core(cfg, Database(cfg.db), Memory(store), llm or OpenAI(cfg), web or News(cfg, http), whatsapp or WhatsApp(cfg, http), render)
+            yield Core(cfg, Database(cfg.db), Memory(store), llm or OpenAI(cfg), web or News(cfg, http), whatsapp or WhatsApp(cfg, http), render, voice or Kokoro(cfg.voice_dir))
         finally:
             await render.close()
 
@@ -97,8 +99,8 @@ def create_app(cfg: Config | None = None, **parts) -> FastAPI:
     @app.get("/media/{name}")
     async def media(name: str):
         stored = cfg.media / name
-        if not re.fullmatch(r"[\w-]{20,64}\.(png|webp)", name) or not stored.is_file():
+        if not re.fullmatch(r"[\w-]{20,64}\.(png|webp|mp3)", name) or not stored.is_file():
             raise HTTPException(404)
-        return FileResponse(stored, media_type="image/webp" if name.endswith("webp") else "image/png", headers={"X-Robots-Tag": "noindex"})
+        return FileResponse(stored, media_type=MEDIA_TYPES[name.rsplit(".", 1)[1]], headers={"X-Robots-Tag": "noindex"})
 
     return app

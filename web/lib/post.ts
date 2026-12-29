@@ -7,5 +7,3 @@ export async function post<T>(token: string, action: string, body: unknown): Pro
     return null;
   }
 }
-
-export const RETRY = "Não consegui registrar. Tente de novo.";

@@ -1,6 +1,7 @@
 import httpx
 from test_flows import reader, says
 
+from furo import language
 from furo import schemas as S
 from furo.flows import onboarding
 from furo.render import onboarding as art
@@ -12,9 +13,11 @@ def turn(**k):
 
 
 def test_every_picture_ships_with_the_code():
-    assert {f.stem for f in art.FOLDER.glob("*.png")} == set(art.PICTURES)
+    for code in language.NAMES:
+        with language.using(code):
+            assert {f.stem for f in (art.FOLDER / code).glob("*.png")} == set(art.pictures())
+            assert all(len(t.button) <= 20 for t in art.TOPICS.values())
     assert {f.stem for f in art.FOLDER.glob("*.webp")} == {f"sticker-{k}" for k in STICKERS}
-    assert all(len(f"Quero {t.label}") <= 20 for t in art.TOPICS.values())
 
 
 async def test_typed_answer_and_double_tap(n, drain):

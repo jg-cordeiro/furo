@@ -5,9 +5,15 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from .language import tr
+
 Verdict = Literal["true", "false", "missing_context", "unconfirmed"]
-VERDICT_LABEL: dict[str, str] = {"true": "Verdade", "false": "Falso", "missing_context": "Fora de contexto",
-                          "unconfirmed": "Sem confirmação"}
+VERDICT_LABEL: dict[str, tuple[str, str]] = {"true": ("True", "Verdade"), "false": ("False", "Falso"), "missing_context": ("Missing context", "Fora de contexto"),
+                                             "unconfirmed": ("Unconfirmed", "Sem confirmação")}
+
+
+def verdict_label(verdict: str) -> str:
+    return tr(*VERDICT_LABEL[verdict])
 
 
 def _strip_defaults(schema: dict) -> None:
@@ -26,13 +32,13 @@ class SearchPlan(LLMOutput):
 
 
 class Excerpt(LLMOutput):
-    fact: str = Field(description="One fact in Brazilian Portuguese, one sentence.")
+    fact: str = Field(description="One fact in the reader's language, one sentence.")
     quote: str = Field(description="VERBATIM excerpt of the page that states the fact, 8 to 40 words, original language.")
 
 
 class Reading(LLMOutput):
     useful: bool = Field(description="False when the page is not a news report or primary source about the subject.")
-    title: str = Field(default="", description="Faithful headline in Brazilian Portuguese, up to 90 characters.")
+    title: str = Field(default="", description="Faithful headline in the reader's language, up to 90 characters.")
     date: str = Field(default="", description="Publication date as written on the page, or empty.")
     happened: str = Field(default="", description="YYYY-MM-DD when the main event took place or was announced, only if the page lets you tell. Not the date of the page itself when it covers something older. Otherwise empty.")
     excerpts: list[Excerpt] = Field(default_factory=list, max_length=8)
@@ -64,14 +70,14 @@ class Check(LLMOutput):
 class Ruling(LLMOutput):
     reasoning: str = Field(description="Short comparison between the claim and each piece of evidence, before the verdict.")
     verdict: Verdict
-    explanation: str = Field(description="Brazilian Portuguese, up to 220 characters, plain words. What is known.")
+    explanation: str = Field(description="In the reader's language, up to 220 characters, plain words. What is known.")
     evidence: list[int] = Field(default_factory=list, description="Indexes of the sources that decide the verdict.")
 
 
 class Triage(LLMOutput):
     reason: str = Field(description="One sentence: what the message asserts, and why it is or is not worth checking.")
     worth_checking: bool
-    claim: str = Field(default="", description="When worth checking: the central factual claim, self-contained, Brazilian Portuguese, up to 130 characters. Otherwise empty.")
+    claim: str = Field(default="", description="When worth checking: the central factual claim, self-contained, in the reader's language, up to 130 characters. Otherwise empty.")
 
 
 # ── Writer: content ────────────────────────────────────────────────────────
@@ -117,9 +123,10 @@ class FakeStory(LLMOutput):
 # ── Writer: artwork ────────────────────────────────────────────────────────────
 class Artwork(LLMOutput):
     """An image written as code. This is what the renderer turns into a PNG."""
+    idea: str = Field(default="", description="Before any code, in English, up to 80 words: the ONE thing the picture shows, how it departs from the obvious icon, and where drawing and text sit.")
     html: str = Field(description="Inner HTML of the canvas. No <html>, <style>, <script>, <img> or links.")
     css: str = Field(description="Stylesheet for that HTML. No url(), @import, @font-face or animations.")
-    alt: str = Field(description="Alt text in Brazilian Portuguese: the news first, then the design.")
+    alt: str = Field(description="Alt text in the reader's language: the news first, then the design.")
     size: Literal["card", "square"] = "card"
 
 
@@ -154,26 +161,26 @@ class Quiz(LLMOutput):
 
 class NewsItem(LLMOutput):
     source: int = Field(description="Index of the story.")
-    headline: str = Field(description="Up to 70 characters. States what happened.")
-    summary: str = Field(description="The text of the card, one or two sentences that make the reader want the story, up to 150 characters.")
+    headline: str = Field(description="Up to 50 characters. States what happened.")
+    summary: str = Field(description="The text of the card, one short sentence that makes the reader want the story, up to 90 characters.")
     label: str = Field(description="Names this story on a button, 1 to 3 words, up to 20 characters.")
     topic: Subject = Field(description="The broad subject.")
-    tags: list[str] = Field(max_length=3, description="Specific subjects, lowercase Portuguese, 1 to 3 words each.")
+    tags: list[str] = Field(max_length=3, description="Specific subjects, lowercase, in the reader's language, 1 to 3 words each.")
     article: list[str] = Field(min_length=1, max_length=6, description="The story in short paragraphs, plain text, up to 1400 characters in total.")
     quiz: Quiz | None = Field(description="Null when no fact in the article makes a good question.")
 
     @field_validator("headline")
     @classmethod
     def _headline(cls, v: str) -> str:
-        if not 1 <= len(v.strip()) <= 90:
-            raise ValueError("headline must have at most 70 characters")
+        if not 1 <= len(v.strip()) <= 65:
+            raise ValueError("headline must have at most 50 characters")
         return v.strip()
 
     @field_validator("summary")
     @classmethod
     def _summary(cls, v: str) -> str:
-        if not 1 <= len(v.strip()) <= 160:
-            raise ValueError("summary must have at most 150 characters (WhatsApp card limit)")
+        if not 1 <= len(v.strip()) <= 115:
+            raise ValueError("summary must have at most 90 characters")
         return v.strip()
 
     @field_validator("label")
@@ -193,9 +200,46 @@ class News(LLMOutput):
     items: list[NewsItem] = Field(min_length=1, max_length=4, description="One per story, most important for this reader first.")
 
 
+# ── Podcast ─────────────────────────────────────────────────────────────────
+class NewsPlan(LLMOutput):
+    beats: list[str] = Field(min_length=3, max_length=5, description="The parts of the story in telling order, one sentence each, naming the facts to use.")
+
+
+class Guest(LLMOutput):
+    name: str = Field(max_length=20, description="An invented Brazilian first name, no surname. Not Lia or Caio.")
+    role: str = Field(max_length=60, description="Profession in the reader's language, matching the gender of the voice, as in “economista do trabalho”. No employer.")
+    voice: Literal["feminine", "masculine"] = Field(description="The three guests cannot all have the same.")
+    stance: str = Field(description="The position defended all through the debate and the value behind it, up to 40 words.")
+
+
+class DebatePlan(LLMOutput):
+    tension: str = Field(description="One sentence: what reasonable people really disagree about here.")
+    guests: list[Guest] = Field(min_length=3, max_length=3)
+    questions: list[str] = Field(min_length=3, max_length=4, description="One per block, from what happened to what comes next.")
+
+    @field_validator("guests")
+    @classmethod
+    def _different(cls, v: list[Guest]) -> list[Guest]:
+        if len({g.name.casefold() for g in v} | {"lia", "caio"}) < 5:
+            raise ValueError("guests need three different names, and none is Lia or Caio")
+        if len({g.voice for g in v}) < 2:  # there are two voices of each kind for guests
+            raise ValueError("guests need both feminine and masculine voices")
+        return v
+
+
+class Line(LLMOutput):
+    move: str = Field(description="Before the line, one sentence: whom you answer and what NEW point you add.")
+    text: str = Field(description="Only the words spoken aloud, in the reader's language. No name, no stage directions, no symbols.")
+
+
+class SpeechCheck(LLMOutput):
+    reason: str = Field(description="One or two sentences: the factual statements in the line, and where each one is in the sources.")
+    unsupported: list[str] = Field(max_length=5, description="Factual statements that no source supports. Empty when there are none.")
+
+
 class HostTurn(LLMOutput):
     reason: str = Field(description="One sentence: what the reader just told you, and what is still worth knowing.")
-    interests: list[str] = Field(max_length=3, description="Subjects the reader asked for in the last message, in Portuguese, 1 to 5 words each. Usually one; empty if none.")
+    interests: list[str] = Field(max_length=3, description="Subjects the reader asked for in the last message, in the reader's language, 1 to 5 words each. Usually one; empty if none.")
     avoid: list[str] = Field(max_length=3, description="Subjects the reader said they do not want. Usually empty.")
     next: Literal["ask", "show_topics", "finish", "handoff"]
     message: str = Field(description="What the reader sees, up to 220 characters. Empty for show_topics.")

@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { post, RETRY } from "@/lib/post";
+import { post } from "@/lib/post";
+import { texts, type Language } from "@/lib/texts";
 import type { Challenge as Data } from "@/lib/types";
 
 const LETTERS = "ABC";
 const MAX_POLLS = 40;
 
-export function Challenge({ token }: { token: string }) {
+export function Challenge({ token, language }: { token: string; language: Language }) {
+  const t = texts(language);
   const [data, setData] = useState<Data>({ status: "making" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -35,7 +37,7 @@ export function Challenge({ token }: { token: string }) {
     setError("");
     const d = await post<Data>(token, "challenge", { choice });
     if (d) setData(d);
-    else setError(RETRY);
+    else setError(t.retry);
     setBusy(false);
   }
 
@@ -43,14 +45,14 @@ export function Challenge({ token }: { token: string }) {
     return (
       <div className="waiting" role="status">
         <img src="/peek-thinking.svg" alt="" width={120} height={126} />
-        <p>{data.status === "making" ? "Estou montando o jogo de hoje. Leva um ou dois minutos." : "O jogo de hoje não saiu: faltou notícia que passasse na checagem."}</p>
+        <p>{data.status === "making" ? t.making : t.unavailable}</p>
       </div>
     );
 
   const { headlines, result } = data;
   return (
     <>
-      <p className="lead">{result ? (result.correct ? "Você pegou a mentira." : `Essa era verdade. A falsa era a ${LETTERS[result.correct_index]}.`) : "Duas são verdade, uma não. Toque na mentira."}</p>
+      <p className="lead">{result ? (result.correct ? t.caught : t.wasTrue(LETTERS[result.correct_index])) : t.howTo}</p>
       <ol className="cards">
         {headlines.map((h, i) => {
           const item = result?.items[i];
@@ -62,7 +64,7 @@ export function Challenge({ token }: { token: string }) {
               </button>
               {item && (
                 <p>
-                  <strong>{item.fake ? "Falsa." : "Verdade."}</strong> {item.context}{" "}
+                  <strong>{item.fake ? t.isFake : t.isTrue}</strong> {item.context}{" "}
                   {item.url && <a href={item.url} target="_blank" rel="noopener noreferrer">{item.outlet}</a>}
                 </p>
               )}
@@ -70,7 +72,7 @@ export function Challenge({ token }: { token: string }) {
           );
         })}
       </ol>
-      <p className="result" role="status">{error || (result && `Seu placar: ${result.score.right} de ${result.score.played}.`)}</p>
+      <p className="result" role="status">{error || (result && t.score(result.score.right, result.score.played))}</p>
     </>
   );
 }

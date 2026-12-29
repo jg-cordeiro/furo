@@ -18,28 +18,32 @@ from ..agents.furo import Context, converse, create_furo
 from ..agents.host import Host
 from ..agents.writer import Writer
 from ..agents import prompts
+from ..agents.podcaster import Podcaster
 from ..agents.reporter import Reporter
-from .. import interest, stories
+from .. import interest, language, stories
 from ..config import Config
 from ..db import Database, now, iso, new_id
+from ..language import tr
 from ..llm import LLM
 from ..memory import Memory
 from ..news import News
 from ..render import Renderer
+from ..voice import Voice
 from ..whatsapp import Incoming, WhatsApp
-from . import edition, fact_check, onboarding
+from . import edition, fact_check, onboarding, podcast
 
 log = logging.getLogger(__name__)
 
 class Core:
-    def __init__(self, cfg: Config, db: Database, memory: Memory, llm: LLM, web: News, whatsapp: WhatsApp, render: Renderer):
+    def __init__(self, cfg: Config, db: Database, memory: Memory, llm: LLM, web: News, whatsapp: WhatsApp, render: Renderer, voice: Voice):
         self.cfg, self.db, self.memory, self.llm, self.whatsapp, self.render = cfg, db, memory, llm, whatsapp, render
         self.reporter, self.checker = Reporter(llm, web), Checker(llm)
         self.writer, self.archivist = Writer(llm, render), Archivist(llm, memory, db)
         self.host = Host(llm)
+        self.podcaster, self.voice = Podcaster(llm), voice
         self.wake = asyncio.Event()
         self._locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
-        self._agent = None
+        self._agents: dict[str, object] = {}  # one per language
 
     # ── helpers ──
     def lock(self, reader: str) -> asyncio.Lock:
@@ -49,10 +53,13 @@ class Core:
         return now().astimezone(ZoneInfo(self.cfg.timezone)).date().isoformat()
 
     def save_image(self, png: bytes) -> str:
+        return self.save_media(png, "png")
+
+    def save_media(self, content: bytes, extension: str) -> str:
         """Unguessable name: the folder is public so that WhatsApp can download from it."""
         self.cfg.media.mkdir(parents=True, exist_ok=True)
-        name = f"{new_id()}{new_id()}.png"
-        (self.cfg.media / name).write_bytes(png)
+        name = f"{new_id()}{new_id()}.{extension}"
+        (self.cfg.media / name).write_bytes(content)
         return name
 
     def url(self, name: str) -> str:
@@ -104,6 +111,7 @@ class Core:
             return
         if not reader["active"] and t["kind"] != "incoming":
             return
+        language.use(reader["language"])  # everything below, agents included, speaks it
         d = t["data"]
         if t["kind"] == "incoming":
             async with self._locks[reader["id"]]:
@@ -116,6 +124,9 @@ class Core:
             await edition.single_game(self, reader, d["kind"])
         elif t["kind"] == "challenge":
             await edition.make_challenge(self, reader["id"], d["edition"])
+        elif t["kind"] == "podcast":
+            await keep_sprite_awake(45)  # longer than the usual 15 minutes: many turns, then the recording
+            await podcast.make(self, reader, d["story"], d["format"])
         elif t["kind"] == "check_claim":
             await fact_check.start(self, reader, d["text"], t["id"], asked=d.get("asked", False))
         elif t["kind"] == "recheck":
@@ -123,39 +134,45 @@ class Core:
 
     async def report_failure(self, t: dict) -> None:
         """After the last attempt, tells the person who asked."""
-        texts = {"incoming": "Tropecei aqui e não consegui responder. Pode mandar de novo?",
-                  "check_claim": "Não consegui apurar essa agora. Me encaminhe de novo daqui a pouco.",
-                  "game": "O jogo não saiu desta vez. Tente de novo daqui a pouco.",
-                  "edition": "A edição de hoje não saiu: não achei notícia que passasse na checagem. Amanhã eu volto."}
+        texts = {"incoming": ("I tripped and could not answer. Can you send it again?", "Tropecei aqui e não consegui responder. Pode mandar de novo?"),
+                  "check_claim": ("I could not check that one now. Forward it again in a while.", "Não consegui apurar essa agora. Me encaminhe de novo daqui a pouco."),
+                  "game": ("The game did not work out this time. Try again in a while.", "O jogo não saiu desta vez. Tente de novo daqui a pouco."),
+                  "podcast": ("The audio did not work out this time. Tap the button again in a while.", "O áudio não saiu desta vez. Toque no botão de novo daqui a pouco."),
+                  "edition": ("No edition today: I found no story that passed the check. Back tomorrow.",
+                              "A edição de hoje não saiu: não achei notícia que passasse na checagem. Amanhã eu volto.")}
         reader = self.db.by_id(t["reader"]) if t["reader"] else None
         if reader and t["kind"] in texts and self.db.window_open(reader["id"]):
+            language.use(reader["language"])
             try:
-                await self.tell(reader, texts[t["kind"]])
+                await self.tell(reader, tr(*texts[t["kind"]]))
             except Exception as ex:
                 log.warning("could not send the failure notice either: %s", type(ex).__name__)
 
     async def _incoming(self, reader: dict, e: Incoming) -> None:
         command = e.text.strip().casefold().rstrip(".!") if e.kind == "text" else ""
-        if command in ("parar", "sair", "cancelar"):
+        if command in ("stop", "pause", "cancel", "parar", "sair", "cancelar"):
             self.db.run("UPDATE readers SET active=0 WHERE id=?", reader["id"])
-            return await self.tell(reader, "Pausado. Não mando mais nada. Escreva *voltar* quando sentir falta.")
+            return await self.tell(reader, tr("Paused. I will not send anything else. Write *start* when you miss me.", "Pausado. Não mando mais nada. Escreva *voltar* quando sentir falta."))
         if not reader["active"]:
-            if command != "voltar":
-                return await self.tell(reader, "Estou em pausa por aqui. Escreva *voltar* para eu voltar a mandar notícia.")
+            if command not in ("start", "resume", "voltar"):
+                return await self.tell(reader, tr("I am paused. Write *start* and the news comes back.", "Estou em pausa por aqui. Escreva *voltar* para eu voltar a mandar notícia."))
             self.db.run("UPDATE readers SET active=1 WHERE id=?", reader["id"])
-            return await self.tell(reader, "Voltei. A próxima edição sai de manhã, ou peça uma agora.")
+            return await self.tell(reader, tr("I am back. The next edition comes in the morning, or ask for one now.", "Voltei. A próxima edição sai de manhã, ou peça uma agora."))
         await self.whatsapp.mark_read(e.id)
         await self.memory.ensure(reader["id"])
         # whatever was held while the window was closed
         await self.deliver_held(reader)
         if e.kind == "button":
             return await self._button(reader, e)
+        if command in language.COMMANDS and not onboarding.waiting(self, reader["id"]):
+            return await onboarding.switch(self, reader, language.COMMANDS[command])
         if e.kind == "image" and e.media:
             e.text = (await self._read_image(e)) or e.text
             if e.text:
                 e.forwarded = True
         if not e.text.strip():
-            return await self.tell(reader, "Não consegui entender esse formato. Me mande em texto, áudio curto ou um print legível.")
+            return await self.tell(reader, tr("I cannot read that format. Send text, a short audio or a clear screenshot.",
+                                              "Não consegui entender esse formato. Me mande em texto, áudio curto ou um print legível."))
         self.db.say(reader["id"], "reader", ("[forwarded] " if e.forwarded else "") + e.text)
         if e.forwarded or self._looks_forwarded(e.text):
             self.db.enqueue("check_claim", reader["id"], {"text": e.text})  # starts with triage: what is not worth checking comes back as conversation
@@ -172,13 +189,12 @@ class Core:
         return len(s) > 280 or (s.startswith("http") and len(s.split()) == 1)
 
     async def converse(self, reader: dict) -> None:
-        if self._agent is None:
-            self._agent = create_furo(self.llm.chat("agent"), self.memory.store)
+        agent = self._agents.get(language.current()) or self._agents.setdefault(language.current(), create_furo(self.llm.chat("agent"), self.memory.store))
         await interest.refresh(self.db, self.memory, reader["id"])
-        r, opened = await converse(self._agent, Context(reader["id"], self), self.db.conversation(reader["id"]))
+        r, opened = await converse(agent, Context(reader["id"], self), self.db.conversation(reader["id"]))
         if any(p.startswith("/stories/") for p in opened):  # they talked about a story: that is interest too
             stories.mark_asked(self.db, reader["id"], [s["id"] for s in stories.activity(self.db, reader["id"]) if interest.path(s) in opened])
-        await self.tell(reader, r or "Me perdi aqui. Pode dizer de outro jeito?")
+        await self.tell(reader, r or tr("I got lost. Can you say it another way?", "Me perdi aqui. Pode dizer de outro jeito?"))
         self.db.enqueue("archive", reader["id"])
         self.wake.set()
 
@@ -198,21 +214,27 @@ class Core:
         p = e.button.split(":")
         if p[0] == "hi":
             return await onboarding.button(self, reader, e)
+        elif p[0] == "lang" and p[-1] in language.NAMES:
+            return await onboarding.switch(self, reader, p[-1])
         elif p[0] == "game" and len(p) == 3:
             return await edition.respond(self, reader, p[1], p[2])
         elif p[0] in ("like", "dislike") and len(p) == 2:
             return await edition.react(self, reader, p[1], "more" if p[0] == "like" else "less")
+        elif p[0] == "read" and len(p) == 2:
+            return await edition.open_story(self, reader, p[1])
+        elif p[0] == "listen" and len(p) == 3 and p[1] in podcast.FORMATS:
+            return await podcast.button(self, reader, p[1], p[2])
         elif p[0] == "play" and p[-1] in ("fake", "gap", "no"):
             if p[-1] == "no":
-                return await self.tell(reader, "Fechado. Fico nas notícias.")
+                return await self.tell(reader, tr("Deal. Just the news.", "Fechado. Fico nas notícias."))
             self.db.enqueue("game", reader["id"], {"kind": p[-1]})
             self.wake.set()
-            return await self.tell(reader, "Fazendo o jogo. Leva um minuto.")
+            return await self.tell(reader, tr("Making the game. It takes a minute.", "Fazendo o jogo. Leva um minuto."))
         elif p[0] == "check" and len(p) == 3:
             return await fact_check.button(self, reader, p[1], p[2])
         elif p[0] == "open":  # template button: the window opened and held items already went out
             return
-        await self.tell(reader, "Esse botão já passou da validade. Me diga por texto o que você quer.")
+        await self.tell(reader, tr("That button has expired. Tell me in a message what you want.", "Esse botão já passou da validade. Me diga por texto o que você quer."))
 
     # ── outside the 24h window ──
     def hold(self, reader: str, kind: str, data: dict) -> None:

@@ -9,11 +9,13 @@ from urllib.parse import urlparse
 
 import httpx
 
+from . import language
 from .config import Config
 
 log = logging.getLogger(__name__)
 FACT_CHECKERS = ["aosfatos.org", "lupa.uol.com.br", "projetocomprova.com.br", "boatos.org", "g1.globo.com", "estadao.com.br",
               "checamos.afp.com", "e-farsas.com"]
+FACT_CHECKERS_EN = ["snopes.com", "politifact.com", "factcheck.org", "fullfact.org", "factcheck.afp.com", "leadstories.com"]
 
 # Newsrooms with an editor who signs for the text, and primary sources. Edit freely: a subdomain counts as its parent.
 KNOWN_OUTLETS = [
@@ -47,7 +49,7 @@ def outlet(url: str) -> str:
 
 def known(url: str) -> bool:
     host = outlet(url).lower()
-    return bool(_OFFICIAL.search(host)) or any(host == d or host.endswith("." + d) for d in (*KNOWN_OUTLETS, *FACT_CHECKERS))
+    return bool(_OFFICIAL.search(host)) or any(host == d or host.endswith("." + d) for d in (*KNOWN_OUTLETS, *FACT_CHECKERS, *FACT_CHECKERS_EN))
 
 
 def _normal(t: str) -> str:
@@ -76,7 +78,7 @@ class News:
 
     async def search(self, query: str, *, period: str | None = "d", limit: int = 8, sources=("news",),
                      domains: list[str] | None = None) -> list[Hit]:
-        body: dict = {"query": query, "limit": limit, "sources": list(sources), "location": "Brazil"}
+        body: dict = {"query": query, "limit": limit, "sources": list(sources), "location": language.COUNTRY[language.current()]}
         if period:
             body["tbs"] = f"qdr:{period}"
         if domains:
@@ -103,7 +105,7 @@ class News:
         if self.cfg.google_factcheck_key:
             try:
                 r = await self.http.get("https://factchecktools.googleapis.com/v1alpha1/claims:search", timeout=20, params={
-                    "query": query, "languageCode": "pt", "pageSize": limit, "key": self.cfg.google_factcheck_key})
+                    "query": query, "languageCode": language.current(), "pageSize": limit, "key": self.cfg.google_factcheck_key})
                 r.raise_for_status()
                 out = [Hit(v["url"], c.get("text", ""), f"{v.get('textualRating', '')} {v.get('title', '')}".strip(), v.get("reviewDate", ""))
                        for c in r.json().get("claims", []) for v in c.get("claimReview", [])[:1] if v.get("url")]
@@ -111,4 +113,4 @@ class News:
                     return out
             except httpx.HTTPError as ex:
                 log.warning("fact-check API failed: %s", type(ex).__name__)  # the URL carries the key: do not log it
-        return await self.search(query, period=None, limit=limit, sources=("web",), domains=FACT_CHECKERS)
+        return await self.search(query, period=None, limit=limit, sources=("web",), domains=language.tr(FACT_CHECKERS_EN, FACT_CHECKERS))

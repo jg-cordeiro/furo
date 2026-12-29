@@ -13,7 +13,7 @@ from langchain.agents.middleware import ToolCallLimitMiddleware
 from langchain.tools import ToolRuntime
 from langchain_core.tools import tool
 
-from .. import interest
+from .. import interest, language
 from ..memory import namespace
 from . import prompts
 
@@ -42,8 +42,8 @@ async def check_claim(claim: str, runtime: ToolRuntime[Context]) -> str:
 @tool
 async def send_game(kind: Literal["gap", "fake"], runtime: ToolRuntime[Context]) -> str:
     """Send a game. Use it only when the reader asks to play. kind is the game the reader named:
-    'gap': "Manchete furada", also "a furada" or "a do buraco". One TRUE headline with missing words to fill in. Nothing in it is false.
-    'fake': "Qual é a falsa?", also "a falsa" or "a mentira". Three headlines, one of them false.
+    'gap': "Manchete furada" or "Fill the gap", also "a furada" or "a do buraco". One TRUE headline with missing words to fill in. Nothing in it is false.
+    'fake': "Qual é a falsa?" or "Spot the fake", also "a falsa" or "a mentira". Three headlines, one of them false.
     If they named neither, pick the one they did not play last."""
     c = runtime.context
     c.core.db.enqueue("game", c.reader, {"kind": kind})
@@ -60,11 +60,19 @@ async def send_edition(runtime: ToolRuntime[Context]) -> str:
 @tool
 async def set_interest(subject: str, level: Literal["more", "less", "avoid", "keep"], runtime: ToolRuntime[Context]) -> str:
     """Change how much of a subject the next editions bring, when the reader asks.
-    subject: the subject in Portuguese, 1 to 3 words, reusing a name from interests.md when it means the same.
+    subject: the subject in the reader's language, 1 to 3 words, reusing a name from interests.md when it means the same.
     level: 'more', 'less', 'avoid' (none at all) or 'keep' (back to normal)."""
     c = runtime.context
     interest.prefer(c.core.db, c.reader, subject, level)
     return "Saved. It applies from the next edition."
+
+
+@tool
+async def set_language(to: Literal["en", "pt"], runtime: ToolRuntime[Context]) -> str:
+    """Change the language of everything furo sends to this reader, from now on. Only when the reader asks for it. en: English, pt: Portuguese."""
+    c = runtime.context
+    c.core.db.set_language(c.reader, to)
+    return f"Saved. Write this answer in {language.NAMES[to]} already."
 
 
 @tool
@@ -75,10 +83,11 @@ async def get_score(runtime: ToolRuntime[Context]) -> str:
 
 
 def create_furo(model: Any, store: Any) -> Any:
+    """Its prompt carries the current language, so there is one agent per language."""
     return create_deep_agent(
         model=model,
-        tools=[search_news, check_claim, send_game, send_edition, set_interest, get_score],
-        system_prompt=prompts.FURO,
+        tools=[search_news, check_claim, send_game, send_edition, set_interest, set_language, get_score],
+        system_prompt=language.prompt(prompts.FURO),
         context_schema=Context,
         backend=CompositeBackend(default=StateBackend(), routes={
             "/memories/": StoreBackend(namespace=lambda rt: namespace(rt.context.reader), store=store)}),

@@ -38,6 +38,15 @@ def by_token(db: Database, token: str) -> dict | None:
     return _load(r) if r else None
 
 
+def get(db: Database, reader: str, id_: str) -> dict | None:
+    r = db.one("SELECT * FROM stories WHERE id=? AND reader=?", id_, reader)
+    return _load(r) if r else None
+
+
+def mark_listened(db: Database, reader: str, id_: str) -> None:
+    db.run("UPDATE stories SET listened=1 WHERE id=? AND reader=?", id_, reader)
+
+
 def record_visit(db: Database, story: str, visit: str, v: dict[str, Any]) -> None:
     """The browser sends running totals, so a repeated or late message never counts twice."""
     db.run("INSERT INTO visits(id,story,active,scroll,finished,source,back,at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id,story) DO UPDATE SET "
@@ -48,8 +57,7 @@ def record_visit(db: Database, story: str, visit: str, v: dict[str, Any]) -> Non
 
 def set_feedback(db: Database, reader: str, story: str, value: str | None) -> dict | None:
     db.run("UPDATE stories SET feedback=?, feedback_at=? WHERE id=? AND reader=?", value, iso(now()), story, reader)
-    r = db.one("SELECT * FROM stories WHERE id=? AND reader=?", story, reader)
-    return _load(r) if r else None
+    return get(db, reader, story)
 
 
 def mark_asked(db: Database, reader: str, ids: list[str]) -> None:
@@ -64,7 +72,7 @@ def activity(db: Database, reader: str) -> list[dict]:
         "COALESCE(MAX(v.source),0) source, g.correct quiz FROM stories s LEFT JOIN visits v ON v.story=s.id "
         "LEFT JOIN games g ON g.id='quiz-'||s.id WHERE s.reader=? AND s.sent IS NOT NULL GROUP BY s.id ORDER BY s.sent DESC, s.position", reader)
     out = [_load(r) for r in rows]
-    active_editions = {r["edition"] for r in out if r["opens"] or r["asked"]}
+    active_editions = {r["edition"] for r in out if r["opens"] or r["asked"] or r["listened"]}
     for r in out:
         r["edition_opened"] = r["edition"] in active_editions
         r["bounced"] = bool(r["opens"]) and not r["finished"] and r["active"] < BOUNCE_SECONDS and r["quiz"] is None and not r["source"]

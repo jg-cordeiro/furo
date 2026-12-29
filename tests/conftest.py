@@ -77,6 +77,15 @@ class FakeLLM:
             if "[tapped “Espaço”]" in user or "questions_left: 0" in user:
                 return S.HostTurn(reason="", interests=["espaço"], avoid=[], next="finish", message="Espaço, anotado.", options=[])
             return S.HostTurn(reason="", interests=[], avoid=[], next="ask", message="O que te puxa mais?", options=["Espaço", "Bichos"])
+        if kind is S.NewsPlan:
+            return S.NewsPlan(beats=["o anúncio", "como funciona", "o que vem"])
+        if kind is S.DebatePlan:
+            return S.DebatePlan(tension="", questions=["a?", "b?", "c?"], guests=[S.Guest(name=x, role="especialista", voice=v, stance="s")
+                                for x, v in (("Rosa", "feminine"), ("Davi", "masculine"), ("Nina", "feminine"))])
+        if kind is S.Line:
+            return S.Line(move="", text=f"Fala número {len(self.requests)}.")
+        if kind is S.SpeechCheck:
+            return S.SpeechCheck(reason="", unsupported=[])
         if kind is S.MemoryUpdate:
             return S.MemoryUpdate(changed=False)
         raise AssertionError(kind)
@@ -103,9 +112,24 @@ class FakeWhatsApp:
         return [s[0] for s in self.sent]
 
 
+class FakeVoice:
+    def __init__(self):
+        self.said, self.length = [], 1
+
+    async def say(self, text, part):
+        self.said.append((part, text))
+        return b"\0\0" * 24_000 * self.length
+
+
 @pytest.fixture(autouse=True)
 def _no_pause(monkeypatch):
     monkeypatch.setattr("furo.flows.onboarding.PAUSE", 0)
+
+
+@pytest.fixture(autouse=True)
+def _portuguese(monkeypatch):
+    """These tests read the texts in Portuguese. tests/test_language.py covers the default, English, and the switch."""
+    monkeypatch.setattr("furo.language.DEFAULT", "pt")
 
 
 @pytest.fixture
@@ -116,7 +140,7 @@ def cfg(tmp_path):
 @pytest.fixture
 async def n(cfg):
     from furo.app import assemble
-    async with assemble(cfg, llm=FakeLLM(), web=FakeWeb(), whatsapp=FakeWhatsApp()) as core:
+    async with assemble(cfg, llm=FakeLLM(), web=FakeWeb(), whatsapp=FakeWhatsApp(), voice=FakeVoice()) as core:
         core.web = core.reporter.web
         yield core
 

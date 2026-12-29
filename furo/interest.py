@@ -47,7 +47,7 @@ def signal(s: dict) -> float:
         return 3 if s["feedback"] == "more" else -3
     if s["finished"] or s["asked"]:
         return 3
-    if s["quiz"] is not None or s["source"]:
+    if s["quiz"] is not None or s["source"] or s.get("listened"):
         return 2
     if s["bounced"]:
         return -1
@@ -75,7 +75,7 @@ def compute(rows: list[dict], preferences: list[dict]) -> list[Interest]:
         for name in dict.fromkeys([s["topic"], *s["tags"]]):
             i = get(name)
             i.received += 1
-            i.opened += bool(s["opens"] or s["asked"])
+            i.opened += bool(s["opens"] or s["asked"] or s.get("listened"))
             i.finished += bool(s["finished"])
             if value:
                 i._sum, i._weight, i._signals = i._sum + value * weight, i._weight + weight, i._signals + 1
@@ -126,6 +126,8 @@ def did(s: dict) -> str:
         parts.append("acertou o jogo" if s["quiz"] else "errou o jogo")
     if s["source"]:
         parts.append("foi à fonte")
+    if s.get("listened"):
+        parts.append("pediu para ouvir")
     if s["asked"]:
         parts.append("conversou sobre ela")
     if s["feedback"]:

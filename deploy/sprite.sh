@@ -1,29 +1,56 @@
 #!/usr/bin/env bash
-# Deploys furo to a Sprite. Usage: deploy/sprite.sh ORG NAME
+# Deploys furo to a Sprite. Safe to run again: it updates the code and keeps the data.
+# Usage: deploy/sprite.sh ORG NAME
+# Without a local .env (as in GitHub Actions) the settings already on the Sprite stay as they are.
 set -euo pipefail
 org=${1:?usage: deploy/sprite.sh ORG NAME}; name=${2:?usage: deploy/sprite.sh ORG NAME}
 cd "$(dirname "$0")/.."
-[ -f .env ] || { echo "Create .env from .env.example."; exit 1; }
-bundle=$(mktemp -d)/furo.tgz
-COPYFILE_DISABLE=1 tar czf "$bundle" --exclude __pycache__ --exclude .DS_Store pyproject.toml uv.lock furo
+on=(-o "$org" -s "$name")
+if [ -f .env ]; then
+  fly sprites list -o "$org" >/dev/null || { echo "No access to $org. Run: fly auth login"; exit 1; }
+  fly sprites info "${on[@]}" >/dev/null 2>&1 || fly sprites create -o "$org" "$name" --skip-console
+else
+  fly sprites exec "${on[@]}" --no-stdin -- sh -c 'test -s "$HOME/furo/.env"' ||
+    { echo "No access to the Sprite, or no .env here or there. The first deploy runs from a machine that has .env."; exit 1; }
+fi
+fly sprites config update "${on[@]}" --url-auth public
+url=$(fly sprites url "${on[@]}" --json | grep -oE 'https://[^" ]+' | head -1)
+[ -n "$url" ] || { echo "Could not find the Sprite's URL."; exit 1; }
 
-sprite() { fly sprites "$@"; }
-sprite info -o "$org" "$name" >/dev/null 2>&1 || sprite create -o "$org" "$name" --skip-console
-sprite file push -o "$org" -s "$name" "$bundle" /tmp/furo.tgz
-sprite file push -o "$org" -s "$name" .env /tmp/furo.env
-sprite exec -o "$org" -s "$name" --timeout 10m -- sh -lc '
+echo "── code"
+COPYFILE_DISABLE=1 tar czf - --exclude __pycache__ --exclude .DS_Store pyproject.toml uv.lock furo |
+  fly sprites exec "${on[@]}" --stdin -- sh -c 'mkdir -p "$HOME/furo" && cd "$HOME/furo" && rm -rf furo && tar xzf -'
+
+if [ -f .env ]; then
+  echo "── settings (PUBLIC_URL is the Sprite's; Firecrawl goes through the connector, so its key stays here)"
+  { grep -vE '^(PUBLIC_URL|FIRECRAWL_API_KEY|FIRECRAWL_BASE_URL)=' .env; echo "PUBLIC_URL=$url"; } |
+    fly sprites exec "${on[@]}" --stdin -- sh -c 'umask 077; cat > "$HOME/furo/.env"'
+fi
+
+echo "── install"
+fly sprites exec "${on[@]}" --no-stdin --timeout 15m -- sh -lc '
   set -e
-  mkdir -p "$HOME/furo" && cd "$HOME/furo"
-  tar xzf /tmp/furo.tgz
-  install -m 600 /tmp/furo.env .env && rm -f /tmp/furo.env /tmp/furo.tgz
-  command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
+  cd "$HOME/furo"
   export PATH="$HOME/.local/bin:$PATH"
+  command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
   uv sync --frozen --no-dev
   uv run --no-sync playwright install --with-deps chromium
+  uv run --no-sync furo get-voice
+  uv run --no-sync furo get-voice
   uv run --no-sync furo doctor || true
-  sprite-env service register furo --port 8080 --protocol http -- \
-    sh -c "cd $HOME/furo && exec .venv/bin/furo serve --port 8080"
+  # The Sprite URL goes to the service named "http"
+  sprite-env service register http --port 8080 --protocol http --cwd "$HOME/furo" -- "$HOME/furo/.venv/bin/furo" serve --port 8080
+  sprite-env service restart http
 '
-sprite config update -o "$org" "$name" --url-auth public
-sprite info -o "$org" "$name"
-echo "Check that PUBLIC_URL in .env is the URL above. If it changed, run this script again, then: furo register-webhook"
+
+echo "── alarm clock (the Sprite sleeps when idle)"
+fly sprites automations create "${on[@]}" tick --cron '7 * * * *' --timeout 2m --exec -- sh -c '
+  secret=$(sed -n "s/^TICK_SECRET=//p" "$HOME/furo/.env")
+  curl -fsS --max-time 90 --retry 5 --retry-all-errors -X POST -H "Authorization: Bearer $secret" http://localhost:8080/tick'
+
+echo "── check"
+curl -fsS --max-time 70 --retry 5 --retry-all-errors "$url/"
+echo
+echo "furo is live at $url"
+echo "First deploy? Connect WhatsApp: fly sprites exec ${on[*]} -- sh -c 'cd ~/furo && .venv/bin/furo register-webhook'"
+echo "And set FURO_API_URL=$url in Vercel, then redeploy the site."

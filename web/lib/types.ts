@@ -1,3 +1,5 @@
+import type { Language } from "./texts";
+
 export type QuizResult = { choice: number; correct: boolean; correct_index: number; score?: Score };
 export type Score = { right: number; played: number };
 export type Quiz = { before: string; after: string; options: string[]; result: QuizResult | null };
@@ -12,6 +14,7 @@ export type Story = {
   day: string;
   topic: string;
   feedback: FeedbackValue;
+  language: Language;
   whatsapp: string;
   quiz: Quiz | null;
   others: { token: string; headline: string }[];

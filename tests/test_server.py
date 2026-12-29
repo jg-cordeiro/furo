@@ -42,7 +42,7 @@ def test_signed_webhook_end_to_end(cli):
         if len(cli.whatsapp.sent) == 3:
             break
         time.sleep(0.1)
-    assert cli.whatsapp.kinds() == ["sticker", "text", "buttons"]
+    assert cli.whatsapp.kinds() == ["sticker", "buttons", "buttons"]
 
 
 def test_batch_and_ignored_events(cli):

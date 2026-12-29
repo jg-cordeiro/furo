@@ -1,6 +1,6 @@
 # furo
 
-A personal newspaper boy that lives on WhatsApp. It brings the day's news, checks what you forward, and comes back when a story has an answer. It speaks Brazilian Portuguese.
+A personal newspaper boy that lives on WhatsApp. It brings the day's news, checks what you forward, and comes back when a story has an answer. It speaks English by default and Brazilian Portuguese with one tap.
 
 Made by João and Gervásio for Fly.io's [Hack-mas 2026](https://fly.io/hackmas). It runs on a Sprite and uses the Firecrawl connector.
 
@@ -9,7 +9,8 @@ Made by João and Gervásio for Fly.io's [Hack-mas 2026](https://fly.io/hackmas)
 | You see | What happens |
 |---|---|
 | **Welcome** | A first game right away, picture cards to choose a subject, one or two questions, and the first edition |
-| **Today's news** | Up to three stories in a carousel, chosen for the reader. Each card has a short text and opens the story on our page, followed by a one-tap question |
+| **Today's news** | Up to three stories in a carousel, chosen for the reader. Each card has a short text and three buttons: read it on our page, or listen to it in one of two ways. A one-tap question follows |
+| **Listen** | “Ouvir a notícia”: two hosts tell the story. “Ouvir especialistas”: a moderator and three invented specialists debate it. Made only after the tap, up to 15 minutes |
 | **The page** | The whole story with its source, a “Manchete furada” about it, “Quero mais disso” / “Menos disso”, and “Qual é a falsa?” |
 | **Qual é a falsa?** (which one is fake?) | A carousel with three headlines, two true and one false. The false one is a debunked rumor or a company that does not exist |
 | **Manchete furada** (headline with a hole) | A real headline with a hole in it and three buttons |
@@ -18,7 +19,7 @@ Made by João and Gervásio for Fly.io's [Hack-mas 2026](https://fly.io/hackmas)
 
 Games are occasional: the reader asks for one, or accepts the invitation that comes with every third edition.
 
-Readers can write `parar` to pause and `voltar` to resume.
+Readers can write `stop` or `parar` to pause, `start` or `voltar` to resume, and `Português` or `English` to change the language at any time.
 
 ## How it works
 
@@ -27,6 +28,7 @@ WhatsApp ⇄ Kapso ⇄ server ─→ queue (SQLite)
                                 │
      edition, fixed order:  Reporter → Writer → Checker → artwork → send
      fact-check:   triage → Reporter → Checker → artwork → send
+     podcast:      Producer → speakers in turns ⇄ Checker → voices → send
      conversation:          Furo (deepagents) → Archivist
 ```
 
@@ -37,6 +39,7 @@ WhatsApp ⇄ Kapso ⇄ server ─→ queue (SQLite)
 | Reporter | Searches, reads and notes facts with literal quotes | `furo/agents/reporter.py` |
 | Checker | Sees only the claim and the source, and gives the verdict | `furo/agents/checker.py` |
 | Writer | Writes the news and the games, and designs the images in HTML/CSS | `furo/agents/writer.py` |
+| Podcaster | Plans the episode, then plays each host, moderator and specialist as a separate agent | `furo/agents/podcaster.py` |
 | Archivist | Decides what is worth remembering | `furo/agents/archivist.py` |
 
 All prompts are in `furo/agents/prompts.py`.
@@ -45,13 +48,17 @@ All prompts are in `furo/agents/prompts.py`.
 
 **The images.** The Writer returns HTML and CSS. Code cleans it, opens it without network or JavaScript, measures size, contrast, cuts and overlaps, and sends the problems back to be fixed. After three attempts, a ready-made design is used.
 
+**The podcast.** `furo/flows/podcast.py` gives the turns and keeps the time. Each line is checked against the sources before the next speaker hears it. `furo/voice.py` records it with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), an open model that runs on the server's CPU, with a cast for each language. Every episode says that the voices are AI. A recording is reused when another reader asks for the same story.
+
 **The welcome.** Code owns the steps (`furo/flows/onboarding.py`) and the Host only decides what to ask. The pictures are ready-made; after editing `furo/render/onboarding.py`, run `uv run furo render-onboarding`.
+
+**The language.** `readers.language` is one setting per reader: `en` (default) or `pt`. The first message has a button to change it, and the reader can also ask in the conversation. `furo/language.py` applies it to each task: `prompt()` adds the output language to the end of every agent's system prompt, and `tr(english, portuguese)` picks our own texts, the pictures, the voices, the templates and the country of the news search. The page follows the language of the story (`web/lib/texts.ts`).
 
 **The memory.** The agent sees files under `/memories`, stored in SQLite and separated by reader. The profile and the index stay in context; it opens the rest when needed. Only the Archivist's notes are saved.
 
 **The page and what it learns.** `web/` is a Next.js site. It has no database: its server calls the Python API in `furo/site.py` with a shared secret. The page measures reading (active time, scroll, finished, games, source) and sends running totals. `furo/interest.py` turns that into a level per subject, by code: more, keep, less or avoid. An explicit request always wins, a level needs at least three stories, and opening nothing in a day counts as nothing. The Reporter uses the levels to choose stories. The agent sees them in `/memories/interests.md`, and every story the reader received is a file in `/memories/stories/` that it can open or grep.
 
-**The model.** Every role uses `gpt-6.2-sol`, directly at OpenAI. The model and the reasoning effort of each role can be changed in `.env`.
+**The model.** Every written role uses `gpt-6.2-sol`, directly at OpenAI. The model and the reasoning effort of each role can be changed in `.env`.
 
 ## Run it locally
 
@@ -60,6 +67,7 @@ You need [uv](https://docs.astral.sh/uv/).
 ```bash
 uv sync
 uv run playwright install chromium
+uv run furo get-voice     # the podcast voices, 350 MB
 cp .env.example .env      # fill in OPENAI_API_KEY and FIRECRAWL_API_KEY
 uv run furo doctor
 uv run furo simulate      # talk in the terminal, without WhatsApp
@@ -74,21 +82,23 @@ In the simulator, a number taps the matching button and `fwd: text` forwards a m
 2. Fill in `KAPSO_API_KEY` and `KAPSO_PHONE_NUMBER_ID`.
 3. Create `KAPSO_WEBHOOK_SECRET` and `TICK_SECRET`, each with `openssl rand -hex 32`.
 4. List only your own phones in `ALLOWED_READERS`. Without it, anyone who writes spends your credits.
-5. Deploy to the Sprite, as below, and fill in `PUBLIC_URL`.
-6. Run `uv run furo register-webhook`.
+5. Deploy to the Sprite, as below.
+6. Register the webhook with the command the script prints.
 7. Say "oi" on WhatsApp.
 
 To test the carousel alone, run `furo test-carousel 5583999990000` on the server behind `PUBLIC_URL`.
 
 ## Deploy to a Sprite
 
-You need `fly` installed and logged in.
+You need `fly` installed (`brew install flyctl`) and logged in (`fly auth login`).
 
-1. In the Fly.io dashboard, connect **Firecrawl** and allow it for this Sprite. Leave `FIRECRAWL_API_KEY` empty in `.env`: the connector keeps the key off the machine. `OPENAI_API_KEY` goes in `.env`.
-2. Run `deploy/sprite.sh YOUR_ORG furo`.
-3. Copy the URL it prints to `PUBLIC_URL`, run the script again and register the webhook.
+1. Run `deploy/sprite.sh YOUR_ORG furo`. It creates the Sprite, installs furo, sets `PUBLIC_URL` to the Sprite's URL and starts the server. Run it again to update: the data stays.
+2. In the Fly.io dashboard, under **Connectors**, connect **Firecrawl** and allow it for this Sprite. The script never sends `FIRECRAWL_API_KEY`: the connector keeps the key off the machine. Then run the script again; `ok firecrawl` means it works.
+3. Register the webhook with the command the script prints.
 
-**Alarm clock.** A Sprite sleeps when idle. The workflow in `.github/workflows/alarm.yml` wakes it every hour. On GitHub, create the secrets `FURO_URL` and `TICK_SECRET`. GitHub's schedule can run a few minutes late.
+**Automatic deploys.** `.github/workflows/deploy.yml` runs the tests and deploys on every push to `main` that changes the server. It needs one GitHub secret, `SPRITE_TOKEN`. The other keys never go to GitHub: they stay in the Sprite's `.env`. After changing your local `.env`, run the script yourself.
+
+**Alarm clock.** A Sprite sleeps when idle. The script creates a Fly automation, `tick`, that wakes it every hour for the editions and the open fact-checks.
 
 ## The site
 

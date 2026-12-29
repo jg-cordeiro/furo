@@ -1,11 +1,12 @@
 """Writer: writes the games and designs each image in HTML/CSS."""
 from __future__ import annotations
 
+import base64
 import logging
 from html import escape
 
 from ..llm import LLM
-from ..render import ArtworkRejected, Renderer
+from ..render import ArtworkRejected, Renderer, ready_made
 from ..render.engine import Picture
 from ..schemas import News, Artwork, Source, FakeStory, GapStory
 from . import prompts
@@ -34,7 +35,7 @@ class Writer:
                                           _numbered(sources) + extra + note, FakeStory, 1200)
 
     async def design(self, brief: str, size: str, texts: list[str], fallback: Artwork, *, optional: list[str] | None = None,
-                       variants: list[dict[str, str]] | None = None) -> tuple[list[Picture], str, bool]:
+                       variants: list[dict[str, str]] | None = None, review: bool = False) -> tuple[list[Picture], str, bool]:
         """Asks for the artwork, renders it, sends the problems back to the Writer and tries again.
 
         `variants` is for the carousel: one artwork with its {{fields}} swapped, so style never gives the answer away.
@@ -49,8 +50,11 @@ class Writer:
         user, artwork = base, None
         for attempt in range(3):
             try:
-                artwork = await self.llm.structured("writer", prompts.ARTWORK, user, Artwork, 7000)
-                return [await self._render_one(artwork, size, texts, optional, v) for v in vs], artwork.alt, True
+                artwork = await self.llm.structured("writer", prompts.ARTWORK, user, Artwork, 14000)
+                pics = [await self._render_one(artwork, size, texts, optional, v) for v in vs]
+                if review:
+                    pics, artwork = await self._review(base, artwork, pics, size, texts, optional)
+                return pics, artwork.alt, True
             except ArtworkRejected as ex:
                 log.info("artwork rejected (%d/3): %s", attempt + 1, "; ".join(ex.problems)[:600])
                 user = (f"{base}\n\nYOUR LAST VERSION\n<html>\n{artwork.html}\n</html>\n<css>\n{artwork.css}\n</css>\n\nPROBLEMS MEASURED IN THE RENDERED IMAGE\n"  # type: ignore[union-attr]
@@ -60,14 +64,26 @@ class Writer:
                 break
         log.info("using the ready-made artwork")
         # ready-made artwork brings its own labels, written by us
-        return [await self._render_one(fallback, size, texts, (optional or []) + ART_LABELS, v, strict=False) for v in vs], fallback.alt, False
+        return [await self._render_one(fallback, size, texts, (optional or []) + ready_made.labels(), v, strict=False) for v in vs], fallback.alt, False
+
+    async def _review(self, base: str, artwork: Artwork, pics: list[Picture], size: str, texts: list[str],
+                      optional: list[str] | None) -> tuple[list[Picture], Artwork]:
+        """The Writer sees its own picture once and corrects it. If the new version fails, the first one stands."""
+        image = base64.b64encode(pics[0].png).decode()
+        user = [{"type": "text", "text": f"{base}\n\n{prompts.COVER_REVIEW.format(html=artwork.html, css=artwork.css)}"},
+                {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{image}"}}]
+        try:
+            better = await self.llm.structured("writer", prompts.ARTWORK, user, Artwork, 14000)
+            return [await self._render_one(better, size, texts, optional, {})], better
+        except ArtworkRejected as ex:
+            log.info("review rejected, keeping the first version: %s", "; ".join(ex.problems)[:300])
+        except Exception as ex:
+            log.warning("review failed, keeping the first version: %s", type(ex).__name__)
+        return pics, artwork
 
     async def _render_one(self, artwork: Artwork, size: str, texts: list[str], optional: list[str] | None, v: dict[str, str], strict: bool = True) -> Picture:
         return await self.render.render(_fill(artwork.html, v, True), artwork.css, size, required=[_fill(t, v, False) for t in texts],
                                         allowed=[_fill(t, v, False) for t in (optional or [])], strict=strict)
-
-
-ART_LABELS = ["Manchete furada", "Manchete completa", "Qual é a falsa?", "Apurado para você", "Falso"]
 
 
 def _fill(s: str, v: dict[str, str], html: bool) -> str:

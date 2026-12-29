@@ -1,0 +1,130 @@
+import json
+
+import httpx
+import pytest
+from test_flows import onboard, reader, says
+
+from furo import interest, stories
+from furo import schemas as S
+from furo.flows import podcast
+from furo import language, voice
+from furo.whatsapp import WhatsApp
+
+
+async def tap(n, drain, format_, i=0):
+    s = n.db.all("SELECT * FROM stories ORDER BY position")[i]
+    n.whatsapp.sent.clear()
+    says(n, "x", "button", button=f"listen:{format_}:{s['id']}")
+    await drain(n)
+    return s
+
+
+async def test_nothing_is_made_before_the_tap_and_news_is_two_hosts(n, drain):
+    await onboard(n, drain)
+    assert not n.voice.said and not any(q[1] in ("NewsPlan", "DebatePlan") for q in n.llm.requests)
+    s = await tap(n, drain, "news")
+    assert n.whatsapp.kinds() == ["text", "audio", "text"]
+    assert {v for v, _ in n.voice.said} == {"lia", "caio"}
+    assert "inteligência artificial" in n.voice.said[0][1] and "inteligência artificial" in n.whatsapp.sent[2][1][0]
+    file = n.cfg.media / n.whatsapp.sent[1][1][0].rsplit("/", 1)[1]
+    assert file.suffix == ".mp3" and file.stat().st_size > 1000
+    heard = next(x for x in stories.activity(n.db, reader(n)["id"]) if x["id"] == s["id"])
+    assert "pediu para ouvir" in interest.did(heard) and interest.signal(heard) > 0
+
+
+async def test_debate_has_four_voices_in_turns_and_is_reused(n, drain):
+    await onboard(n, drain)
+    await tap(n, drain, "debate")
+    lines = json.loads(n.db.one("SELECT data FROM podcasts")["data"])["lines"]
+    assert [x["name"] for x in lines[1:9]] == ["Lia", "Rosa", "Davi", "Nina", "Lia", "Davi", "Nina", "Rosa"]
+    assert len({x["part"] for x in lines}) == 4 and "fictícios" in lines[0]["text"]
+    recorded = len(n.voice.said)
+    await tap(n, drain, "debate")
+    assert n.whatsapp.kinds() == ["audio", "text"] and len(n.voice.said) == recorded
+
+
+async def test_second_tap_while_recording_does_not_pay_twice(n, drain):
+    await onboard(n, drain)
+    s = n.db.one("SELECT * FROM stories")
+    r = reader(n)
+    await podcast.button(n, r, "news", s["id"])
+    await podcast.button(n, r, "news", s["id"])
+    assert n.db.one("SELECT COUNT(*) c FROM tasks WHERE kind='podcast'")["c"] == 1
+
+
+async def test_rejected_lines_never_reach_the_voice(n, drain):
+    await onboard(n, drain)
+    n.llm.overrides[S.SpeechCheck] = lambda u: S.SpeechCheck(reason="", unsupported=["90% dos robôs"])
+    await tap(n, drain, "debate")
+    assert not n.voice.said and "não saiu" in n.whatsapp.sent[-1][1][0] and not n.db.one("SELECT * FROM podcasts")
+
+
+async def test_never_longer_than_fifteen_minutes(n, drain):
+    await onboard(n, drain)
+    n.voice.length = 120
+    await tap(n, drain, "debate")
+    assert 0 < n.db.one("SELECT seconds FROM podcasts")["seconds"] <= 900
+
+
+async def test_failed_recording_keeps_the_script(n, drain):
+    await onboard(n, drain)
+    say, calls = n.voice.say, []
+
+    async def flaky(*a):
+        calls.append(a)
+        if len(calls) == 1:
+            raise RuntimeError("down")
+        return await say(*a)
+    n.voice.say = flaky
+    await tap(n, drain, "news")
+    assert n.whatsapp.kinds() == ["text", "audio", "text"]
+    assert sum(q[1] == "NewsPlan" for q in n.llm.requests) == 1
+
+
+async def test_refused_carousel_still_offers_audio(n, drain):
+    await onboard(n, drain)
+    n.whatsapp.sent.clear()
+
+    async def refuse(*a):
+        raise httpx.HTTPStatusError("no", request=httpx.Request("POST", "https://x"), response=httpx.Response(400))
+    n.whatsapp.carousel = refuse
+    n.db.run("DELETE FROM seen")
+    n.db.enqueue("edition", reader(n)["id"], {"day": "d2"})
+    await drain(n)
+    assert n.whatsapp.kinds()[:2] == ["buttons", "buttons"] and len(n.whatsapp.sent[0][1][1]) == 3
+
+
+async def test_audio_and_three_buttons_format(cfg):
+    seen = []
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: seen.append(json.loads(r.content)) or httpx.Response(200, json={}))) as h:
+        z = WhatsApp(cfg, h)
+        await z.audio("55", "https://x/a.mp3")
+        await z.carousel("55", "hi", [{"image": "https://x/i", "buttons": [("a", "A"), ("b", "B"), ("c", "C")]}] * 2)
+    assert seen[0]["type"] == "audio" and seen[0]["audio"] == {"link": "https://x/a.mp3"}
+    assert [b["quick_reply"]["id"] for b in seen[1]["interactive"]["action"]["cards"][0]["action"]["buttons"]] == ["a", "b", "c"]
+
+
+def test_every_part_has_its_own_voice_in_both_languages():
+    guests = [f"{g}-{i}" for g in ("feminine", "masculine") for i in (0, 1)]
+    for code in language.NAMES:
+        cast = voice.CAST[code]
+        assert len({cast[p][0] for p in ("lia", *guests)}) == 5 and cast["lia"][0] != cast["caio"][0]
+
+
+async def test_missing_model_says_what_to_do(tmp_path):
+    with pytest.raises(RuntimeError, match="get-voice"):
+        await voice.Kokoro(tmp_path).say("oi", "lia")
+
+
+def test_guests_never_need_a_third_voice_of_a_kind():
+    with pytest.raises(ValueError):
+        S.DebatePlan(tension="", questions=["a", "b", "c"], guests=[S.Guest(name=x, role="r", voice="feminine", stance="s") for x in ("A", "B", "C")])
+
+
+async def test_unanswered_question_leaves_with_its_block(n, drain):
+    await onboard(n, drain)
+    n.llm.overrides[S.Line] = lambda u: S.Line(move="", text="Resposta da Rosa." if "You are Rosa" in u else f"Fala {len(n.llm.requests)}.")
+    n.llm.overrides[S.SpeechCheck] = lambda u: S.SpeechCheck(reason="", unsupported=["x"] if "Rosa.</claim>" in u else [])
+    await tap(n, drain, "debate")
+    names = [x["name"] for x in json.loads(n.db.one("SELECT data FROM podcasts")["data"])["lines"]]
+    assert names == ["Lia", "Lia", "Davi", "Nina", "Lia", "Nina", "Davi", "Lia", "Lia"]

@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { post, RETRY } from "@/lib/post";
+import { post } from "@/lib/post";
+import { texts, type Language } from "@/lib/texts";
 import type { FeedbackValue } from "@/lib/types";
 
-const OPTIONS = [["more", "Quero mais disso"], ["less", "Menos disso"]] as const;
-
-export function Feedback({ token, initial }: { token: string; initial: FeedbackValue }) {
+export function Feedback({ token, initial, language }: { token: string; initial: FeedbackValue; language: Language }) {
+  const t = texts(language);
+  const options = [["more", t.moreOfThis], ["less", t.lessOfThis]] as const;
   const [value, setValue] = useState<FeedbackValue>(initial);
   const [note, setNote] = useState("");
 
@@ -16,13 +17,13 @@ export function Feedback({ token, initial }: { token: string; initial: FeedbackV
     setValue(next);
     const ok = await post(token, "feedback", { value: next });
     if (!ok) setValue(before);
-    setNote(!ok ? RETRY : next ? "Anotado. Vale a partir da próxima edição." : "Tudo bem, desfiz.");
+    setNote(!ok ? t.retry : next ? t.noted : t.undone);
   }
 
   return (
-    <section className="feedback" aria-label="O que achou do assunto">
+    <section className="feedback" aria-label={t.about}>
       <div>
-        {OPTIONS.map(([v, label]) => (
+        {options.map(([v, label]) => (
           <button key={v} className="pill" aria-pressed={value === v} onClick={() => choose(v)}>
             {label}
           </button>

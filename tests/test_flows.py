@@ -31,14 +31,14 @@ async def onboard(n, drain):
 async def test_welcome_interest_and_edition(n, drain):
     await onboard(n, drain)
     kinds = n.whatsapp.kinds()
-    assert kinds == ["sticker", "text", "buttons", "sticker", "image", "carousel", "buttons", "image", "image", "carousel", "buttons"]
+    assert kinds == ["sticker", "buttons", "buttons", "sticker", "image", "carousel", "buttons", "image", "image", "carousel", "buttons"]
     assert "Na mosca" in n.whatsapp.sent[4][1][1]
     profile = await n.memory.read(reader(n)["id"], "/profile.md")
     assert "ciência" in profile and "espaço" in profile
     subjects, cards = n.whatsapp.sent[5][1][1], n.whatsapp.sent[9][1][1]
     assert len(subjects) == 6 and len(cards) == 2
     for c in subjects + cards:
-        assert len(c["button"]) <= 20 and (n.cfg.media / c["image"].rsplit("/", 1)[1]).is_file()
+        assert all(len(t) <= 20 for _, t in c.get("buttons") or [(0, c["button"])]) and (n.cfg.media / c["image"].rsplit("/", 1)[1]).is_file()
     assert n.db.one("SELECT status FROM editions")["status"] == "sent"
     n.tick()
     await drain(n)

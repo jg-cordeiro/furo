@@ -25,9 +25,14 @@ async def test_cards_open_our_page_and_one_tap_keeps_the_window(n, drain):
     await onboard(n, drain)
     assert n.whatsapp.kinds()[-2:] == ["carousel", "buttons"]
     cards, rows = n.whatsapp.sent[-2][1][1], n.db.all("SELECT * FROM stories ORDER BY position")
-    assert [c["url"] for c in cards] == [f"https://site.test/n/{s['token']}" for s in rows]
-    assert all(c["text"] and c["button"] == "Ler notícia" for c in cards) and all(s["sent"] for s in rows)
-    says(n, "Polvos", "button", button=n.whatsapp.sent[-1][1][1][1][0])
+    assert [c["buttons"] for c in cards] == [[(f"read:{s['id']}", "Ler notícia"), (f"listen:news:{s['id']}", "Ouvir a notícia"),
+                                              (f"listen:debate:{s['id']}", "Ouvir especialistas")] for s in rows]
+    assert all(c["text"] for c in cards) and all(s["sent"] for s in rows)
+    question = n.whatsapp.sent[-1]
+    says(n, "Ler notícia", "button", button=cards[0]["buttons"][0][0])
+    await drain(n)
+    assert n.whatsapp.sent[-1][0] == "link" and n.whatsapp.sent[-1][1][2] == f"https://site.test/n/{rows[0]['token']}"
+    says(n, "Polvos", "button", button=question[1][1][1][0])
     await drain(n)
     assert "*animais*" in n.whatsapp.sent[-1][1][0]
     assert {i.name: i.level for i in interest.of(n.db, reader(n)["id"])}["animais"] == "more"
@@ -51,7 +56,7 @@ async def test_received_stories_become_files_the_agent_can_grep(n, drain):
     after = stories.activity(n.db, id_)
     assert [x["asked"] for x in after] == [1, 0]
     assert "- evitar: futebol" in interest.briefing(interest.of(n.db, id_))
-    n.db.run("INSERT INTO stories SELECT 'unsent','t',reader,edition,9,day,topic,tags,data,NULL,0,NULL,NULL,created FROM stories LIMIT 1")
+    n.db.run("INSERT INTO stories SELECT 'unsent','t',reader,edition,9,day,topic,tags,data,NULL,0,0,NULL,NULL,created FROM stories LIMIT 1")
     assert len(stories.activity(n.db, id_)) == 2  # only what was received
 
 

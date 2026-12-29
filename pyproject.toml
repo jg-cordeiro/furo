@@ -18,6 +18,9 @@ dependencies = [
     "nh3>=0.3",
     "tinycss2>=1.4",
     "tzdata>=2025.1",
+    "lameenc>=1.7",
+    "kokoro-onnx>=0.4",
+    "numpy>=2",
 ]
 
 [dependency-groups]

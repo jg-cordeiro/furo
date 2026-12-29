@@ -10,7 +10,9 @@ from typing import TYPE_CHECKING, Literal
 
 import httpx
 
+from .. import language
 from ..db import iso, now
+from ..language import tr
 from . import onboarding
 
 if TYPE_CHECKING:
@@ -21,9 +23,10 @@ log = logging.getLogger(__name__)
 # sent: look at WhatsApp. write: we could not start, the person has to. closed: not on ALLOWED_READERS.
 Outcome = Literal["sent", "write", "closed"]
 
-INVITATION = "Oi, eu sou o furo, seu jornaleiro no WhatsApp. Você deixou seu número no nosso site para receber notícias. Vamos começar?"
-INVITATION_BUTTONS = [("hi:start", "Vamos"), ("hi:no", "Não fui eu")]
-ALREADY = "Já estou por aqui. Suas notícias chegam de manhã, e você pode me chamar quando quiser."
+INVITATION = ("Hi, I am furo, your news kid on WhatsApp. You left your number on our site to get the news. Shall we start?",
+              "Oi, eu sou o furo, seu jornaleiro no WhatsApp. Você deixou seu número no nosso site para receber notícias. Vamos começar?")
+INVITATION_BUTTONS = [("hi:start", ("Let's go", "Vamos")), ("hi:no", ("It wasn't me", "Não fui eu"))]
+ALREADY = ("I am already here. Your news comes in the morning, and you can call me anytime.", "Já estou por aqui. Suas notícias chegam de manhã, e você pode me chamar quando quiser.")
 
 
 def mobile(raw: str) -> str | None:
@@ -45,6 +48,7 @@ async def invite(n: "Core", phone: str) -> Outcome:
     if n.cfg.allowed_phones and not n.cfg.allowed_phones.intersection(spellings):
         return "closed"
     reader = n.db.one("SELECT * FROM readers WHERE phone IN (?,?)", *spellings)
+    language.use(reader["language"] if reader else language.DEFAULT)
     if reader and not reader["active"]:
         return "write"  # they asked us to stop: only they can undo it
     in_window = bool(reader and n.db.window_open(reader["id"]))
@@ -59,7 +63,7 @@ async def invite(n: "Core", phone: str) -> Outcome:
         return "sent"
     try:
         if in_window:
-            await (onboarding.start(n, reader) if onboarding.waiting(n, reader["id"]) else n.tell(reader, ALREADY))
+            await (onboarding.start(n, reader) if onboarding.waiting(n, reader["id"]) else n.tell(reader, tr(*ALREADY)))
             return "sent"
         r = await n.whatsapp.template_text(phone, n.cfg.template_welcome, [], *(id_ for id_, _ in INVITATION_BUTTONS))
     except httpx.HTTPError as ex:
@@ -70,5 +74,5 @@ async def invite(n: "Core", phone: str) -> Outcome:
         # their answer will come from this id, not always the number they typed
         contact = (r.get("contacts") or [{}])[0].get("wa_id")
         reader, _ = n.db.reader(contact or phone)
-    n.db.say(reader["id"], "furo", INVITATION)
+    n.db.say(reader["id"], "furo", tr(*INVITATION))
     return "sent"

@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { post, RETRY } from "@/lib/post";
+import { post } from "@/lib/post";
+import { texts, type Language } from "@/lib/texts";
 import type { Quiz as QuizData, QuizResult } from "@/lib/types";
 
-export function Quiz({ token, quiz }: { token: string; quiz: QuizData }) {
+export function Quiz({ token, quiz, language }: { token: string; quiz: QuizData; language: Language }) {
+  const t = texts(language);
   const [result, setResult] = useState<QuizResult | null>(quiz.result);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -14,16 +16,16 @@ export function Quiz({ token, quiz }: { token: string; quiz: QuizData }) {
     setError("");
     const r = await post<QuizResult>(token, "quiz", { choice });
     if (r) setResult(r);
-    else setError(RETRY);
+    else setError(t.retry);
     setBusy(false);
   }
 
   return (
     <section className="quiz" aria-labelledby="quiz-title">
-      <h2 id="quiz-title">Manchete furada</h2>
+      <h2 id="quiz-title">{t.gap}</h2>
       <p className="gap">
         {quiz.before}{" "}
-        {result ? <mark>{quiz.options[result.correct_index]}</mark> : <span className="hole" role="img" aria-label="palavra que falta" />}{" "}
+        {result ? <mark>{quiz.options[result.correct_index]}</mark> : <span className="hole" role="img" aria-label={t.missing} />}{" "}
         {quiz.after}
       </p>
       <div className="options">
@@ -34,8 +36,8 @@ export function Quiz({ token, quiz }: { token: string; quiz: QuizData }) {
         ))}
       </div>
       <p className="result" role="status">
-        {error || (result && (result.correct ? "Na mosca." : `Não foi dessa vez. Era “${quiz.options[result.correct_index]}”.`))}
-        {result?.score && ` Seu placar: ${result.score.right} de ${result.score.played}.`}
+        {error || (result && (result.correct ? t.right : t.wrong(quiz.options[result.correct_index])))}
+        {result?.score && ` ${t.score(result.score.right, result.score.played)}`}
       </p>
     </section>
   );

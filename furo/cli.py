@@ -4,6 +4,7 @@
   furo doctor                 say what is missing, without showing keys
   furo simulate               talk in the terminal, without WhatsApp
   furo render-onboarding      redraw the pictures a new reader gets
+  furo get-voice              download the model that speaks the podcasts (350 MB)
   furo test-carousel PHONE    send a test carousel through Kapso
   furo register-webhook       connect Kapso to PUBLIC_URL
   furo create-templates       ask Meta for the templates used outside the 24h window
@@ -42,11 +43,13 @@ async def _doctor() -> int:
     line("WHATSAPP_NUMBER", bool(c.whatsapp_number), "without it the page has no way back to WhatsApp")
     if not c.template_welcome:
         print("info  TEMPLATE_WELCOME is empty: who leaves a number on the site is asked to write first")
+    from . import voice
+    line("voice", voice.installed(c.voice_dir), "run `furo get-voice`, or the podcasts will not be recorded")
     from .render import Renderer, ready_made
     r = Renderer()
     try:
-        a = ready_made.gap("O teste", "funciona")
-        await r.render(a.html, a.css, a.size, allowed=["Manchete furada"], required=["O teste", "funciona"])
+        a = ready_made.gap("The test", "works")
+        await r.render(a.html, a.css, a.size, allowed=ready_made.labels(), required=["The test", "works"])
         line("renderer", True)
     except Exception as e:
         line("renderer", False, f"{type(e).__name__}: run `playwright install --with-deps chromium`")
@@ -73,6 +76,7 @@ class TerminalWhatsApp:
     async def mark_read(self, id_): ...
     async def text(self, phone, text): print(f"\nfuro: {text}")
     async def sticker(self, phone, url): print(f"\nfuro: {self._img(url).replace('image', 'sticker', 1)}")
+    async def audio(self, phone, url): print(f"\nfuro: {self._img(url).replace('image', 'audio', 1)}")
     async def image(self, phone, url, caption): print(f"\nfuro: {self._img(url)}\n{caption}")
 
     async def buttons(self, phone, text, bs, image=None):
@@ -86,7 +90,7 @@ class TerminalWhatsApp:
             if c.get("url"):
                 print(f"   [{c['button']}] {c['url']}")
             else:
-                self._options([(c["id"], c["button"])])
+                self._options(c.get("buttons") or [(c["id"], c["button"])])
 
     async def link(self, phone, text, button, url, image=None):
         print(f"\nfuro: {self._img(image) + chr(10) if image else ''}{text}\n   [{button}] {url}")
@@ -121,14 +125,15 @@ async def _simulate() -> int:
 
 async def _test_carousel(phone: str) -> int:
     from .app import assemble
+    from .flows.edition import card_buttons
     from .render import ready_made
-    from .agents.writer import ART_LABELS, _fill
+    from .agents.writer import _fill
     c = config()
     async with assemble(c) as n:
         cards, template = [], ready_made.fake_template()
         for letter, m in zip("ABC", ("Este é o primeiro cartão", "Este é o segundo cartão", "Este é o terceiro cartão")):
-            pic = await n.render.render(_fill(template.html, {"letter": letter, "headline": m}, True), template.css, template.size, allowed=ART_LABELS, required=[letter, m])
-            cards.append({"image": n.url(n.save_image(pic.png)), "id": f"test:{letter}", "button": f"Escolho a {letter}"})
+            pic = await n.render.render(_fill(template.html, {"letter": letter, "headline": m}, True), template.css, template.size, allowed=ready_made.labels(), required=[letter, m])
+            cards.append({"image": n.url(n.save_image(pic.png)), "text": "Um cartão com os três botões da edição.", "buttons": card_buttons(f"test-{letter}")})
         try:
             print(json.dumps(await n.whatsapp.carousel(phone, "Teste do carrossel do furo.", cards), indent=2))
         except httpx.HTTPStatusError as e:
@@ -150,6 +155,13 @@ async def _webhook() -> int:
     return 0 if r.is_success else 1
 
 
+async def _get_voice() -> int:
+    from . import voice
+    await asyncio.to_thread(voice.download, config().voice_dir)
+    print(f"voice ready in {config().voice_dir}")
+    return 0
+
+
 async def _render_onboarding() -> int:
     from .render import onboarding, stickers
     for f in await onboarding.build() + await stickers.build(onboarding.FOLDER):
@@ -158,24 +170,35 @@ async def _render_onboarding() -> int:
 
 
 def template_bodies(handle: str | None) -> list[dict]:
-    from .flows import signup
-    out = [{"name": "furo_followup", "language": "pt_BR", "category": "UTILITY", "components": [
-        {"type": "BODY", "text": "Você pediu para eu apurar: {{1}}. Agora tenho uma resposta. Toque para ver.",
-         "example": {"body_text": [["O aeroporto vai fechar até sexta-feira"]]}},
-        {"type": "BUTTONS", "buttons": [{"type": "QUICK_REPLY", "text": "Ver resposta"}]}]},
-        {"name": "furo_news", "language": "pt_BR", "category": "MARKETING", "components": [
-            {"type": "BODY", "text": "Suas notícias de hoje chegaram. A primeira: {{1}}. Toque para ler.",
-             "example": {"body_text": [["Hubble vê estrela roubar a atmosfera de um planeta"]]}},
-            {"type": "BUTTONS", "buttons": [{"type": "QUICK_REPLY", "text": "Ler agora"}]}]},
-        {"name": "furo_welcome", "language": "pt_BR", "category": "MARKETING", "components": [
-            {"type": "BODY", "text": signup.INVITATION},
-            {"type": "BUTTONS", "buttons": [{"type": "QUICK_REPLY", "text": t} for _, t in signup.INVITATION_BUTTONS]}]}]
+    """Each template goes to Meta once per language, under the same name. WhatsApp.template_* picks the reader's."""
+    from . import language
+    out = []
+    for code in language.NAMES:
+        with language.using(code):
+            out += [{**t, "language": language.LOCALES[code]} for t in _bodies(handle)]
+    return out
+
+
+def _bodies(handle: str | None) -> list[dict]:
+    from .flows import edition, signup
+    from .language import tr
+    out = [{"name": "furo_followup", "category": "UTILITY", "components": [
+        {"type": "BODY", "text": tr("You asked me to check: {{1}}. Now I have an answer. Tap to see it.", "Você pediu para eu apurar: {{1}}. Agora tenho uma resposta. Toque para ver."),
+         "example": {"body_text": [[tr("The airport will close until Friday", "O aeroporto vai fechar até sexta-feira")]]}},
+        {"type": "BUTTONS", "buttons": [{"type": "QUICK_REPLY", "text": tr("See the answer", "Ver resposta")}]}]},
+        {"name": "furo_news", "category": "MARKETING", "components": [
+            {"type": "BODY", "text": tr("Your news has arrived. The first story: {{1}}. Tap to read.", "Suas notícias de hoje chegaram. A primeira: {{1}}. Toque para ler."),
+             "example": {"body_text": [[tr("Hubble sees a star steal a planet's atmosphere", "Hubble vê estrela roubar a atmosfera de um planeta")]]}},
+            {"type": "BUTTONS", "buttons": [{"type": "QUICK_REPLY", "text": tr("Read now", "Ler agora")}]}]},
+        {"name": "furo_welcome", "category": "MARKETING", "components": [
+            {"type": "BODY", "text": tr(*signup.INVITATION)},
+            {"type": "BUTTONS", "buttons": [{"type": "QUICK_REPLY", "text": tr(*t)} for _, t in signup.INVITATION_BUTTONS]}]}]
     if handle:
-        out.append({"name": "furo_spot_the_fake", "language": "pt_BR", "category": "MARKETING", "components": [
-            {"type": "BODY", "text": "Qual é a falsa? Duas são verdade, uma não. Passe os cartões e toque na mentira."},
+        out.append({"name": "furo_spot_the_fake", "category": "MARKETING", "components": [
+            {"type": "BODY", "text": tr(*edition.FAKE_TEXT).replace("*", "")},
             {"type": "CAROUSEL", "cards": [{"components": [
                 {"type": "HEADER", "format": "IMAGE", "example": {"header_handle": [handle]}},
-                {"type": "BUTTONS", "buttons": [{"type": "QUICK_REPLY", "text": f"A falsa é a {l}"}]}]} for l in "ABC"]}]})
+                {"type": "BUTTONS", "buttons": [{"type": "QUICK_REPLY", "text": tr(f"{l} is the fake", f"A falsa é a {l}")}]}]} for l in "ABC"]}]})
     return out
 
 
@@ -188,7 +211,7 @@ async def _templates(handle: str | None) -> int:
         for t in template_bodies(handle):
             r = await h.post(f"{c.kapso_base_url}/meta/whatsapp/{c.kapso_graph_version}/{c.kapso_waba_id}/message_templates", headers={"X-API-Key": c.kapso_api_key}, json=t)
             error |= not r.is_success
-            print(f"{t['name']}: {r.json().get('status', 'sent') if r.is_success else f'refused ({r.status_code}) {r.text[:400]}'}")
+            print(f"{t['name']} ({t['language']}): {r.json().get('status', 'sent') if r.is_success else f'refused ({r.status_code}) {r.text[:400]}'}")
     if not handle:
         print("furo_spot_the_fake was not created: Meta requires a sample image. See Templates in the README.")
     print("Once approved, set TEMPLATE_FOLLOWUP=furo_followup, TEMPLATE_NEWS=furo_news, TEMPLATE_WELCOME=furo_welcome and TEMPLATE_FAKE=furo_spot_the_fake in .env.")
@@ -203,6 +226,7 @@ def main() -> None:
     s.add_parser("doctor")
     s.add_parser("simulate")
     s.add_parser("render-onboarding")
+    s.add_parser("get-voice")
     s.add_parser("test-carousel").add_argument("phone")
     s.add_parser("register-webhook")
     s.add_parser("create-templates").add_argument("--handle", help="header_handle of the sample image")
@@ -215,5 +239,5 @@ def main() -> None:
         return
     if x.cmd == "simulate":
         logging.getLogger().setLevel(logging.WARNING)
-    raise SystemExit(asyncio.run({"doctor": _doctor, "simulate": _simulate, "render-onboarding": _render_onboarding, "register-webhook": _webhook,
+    raise SystemExit(asyncio.run({"doctor": _doctor, "simulate": _simulate, "get-voice": _get_voice, "render-onboarding": _render_onboarding, "register-webhook": _webhook,
                                   "test-carousel": lambda: _test_carousel(x.phone), "create-templates": lambda: _templates(x.handle)}[x.cmd]()))

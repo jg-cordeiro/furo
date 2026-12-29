@@ -14,8 +14,12 @@ import httpx
 
 from .. import interest, stories
 from ..db import now, iso, new_id
+from ..language import current, tr
 from ..memory import EMPTY_PROFILE, slug
+from ..agents import prompts
 from ..render import ready_made
+from ..render.engine import Picture
+from . import podcast
 from ..schemas import FakeStory, GapStory, NewsItem, Source
 
 if TYPE_CHECKING:
@@ -23,12 +27,18 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 LETTERS = "ABC"
-NEWS_TEXT = "*Suas notícias de hoje.* Passe os cartões e abra a que te chamar."
-QUESTION = "Qual delas eu devo seguir de perto para você?"
+# (English, Portuguese)
+NEWS_TEXT = ("*Your news today.*", "*Suas notícias de hoje.*")
+QUESTION = ("Want more of which?", "Quer mais de qual?")
 MAX_NEWS = 3
+COVER_COLORS = ["yolk", "coral", "mint", "lilac", "sky", "blush"]
+COVER_LAYOUTS = ["headline at the top left, the drawing rising from the bottom edge",
+                 "headline at the bottom left, the drawing hanging from the top and bleeding off the right edge",
+                 "headline in a column on the left, the drawing entering from the right edge at full height"]
 GAME_EVERY = 3
 EXPLORE = "Bring something new today: one story from a subject that is not listed here."
-FAKE_TEXT = "*Qual é a falsa?* Duas são verdade, uma não. Passe os cartões e toque na mentira."
+FAKE_TEXT = ("*Spot the fake.* Two are true, one is not. Swipe and tap the lie.", "*Qual é a falsa?* Duas são verdade, uma não. Passe os cartões e toque na mentira.")
+GONE = ("I cannot find that story anymore. Tap one from the latest edition.", "Não achei mais essa notícia. Toque em uma da edição mais recente.")
 
 
 class NoStory(Exception):
@@ -117,12 +127,12 @@ async def create_gap(n: "Core", reader: str, sources: list[Source], edition: str
     random.shuffle(options)
     texts = [t for t in (before, after) if t]
     pics, _, a1 = await n.writer.design(
-        "Manchete furada: a true headline with a HOLE where words are missing. Draw the hole inline between the two texts, as wide as a word; "
+        "A true headline with a HOLE where words are missing. Draw the hole inline between the two texts, as wide as a word; "
         "it is the hero. Never write the answer or the options.\n"
-        f"Reading order: {before!r} + HOLE + {after!r}", "card", texts, ready_made.gap(before, after), optional=["Manchete furada"])
+        f"Reading order: {before!r} + HOLE + {after!r}", "card", texts, ready_made.gap(before, after), optional=[tr(*ready_made.GAP)])
     reveal, _, a2 = await n.writer.design(
         f"The reveal of the headline game: the complete headline, with “{p.answer}” highlighted by color or shape.", "card", [p.sentence, f.outlet],
-        ready_made.gap_reveal(p.sentence, f.outlet), optional=["Manchete completa"])
+        ready_made.gap_reveal(p.sentence, f.outlet), optional=[tr(*ready_made.FULL)])
     names = [n.save_image(pics[0].png), n.save_image(reveal[0].png)]
     log.info("gap ready (Writer's artwork: %s, %s)", a1, a2)
     return _save(n, reader, edition, "gap", {
@@ -150,12 +160,12 @@ async def create_fake(n: "Core", reader: str, sources: list[Source], edition: st
     items, k = r
     pics, _, a1 = await n.writer.design(
         "One card of a game with three headlines, two true and one false. The label must be impossible to miss, so a screenshot of a single card "
-        "is never mistaken for news.", "square", ["Qual é a falsa?", "{{letter}}", "{{headline}}"], ready_made.fake_template(),
+        "is never mistaken for news.", "square", [tr(*ready_made.FAKE), "{{letter}}", "{{headline}}"], ready_made.fake_template(),
         variants=[{"letter": LETTERS[i], "headline": x["headline"]} for i, x in enumerate(items)])
-    title = f"A {LETTERS[k]} era a falsa."
+    title = ready_made.was_fake(LETTERS[k])
     reveal, _, a2 = await n.writer.design(
         "The reveal: which headline was false. Make it unmistakable that the quoted headline is FALSE. You may use the sign data-sign=\"false\".",
-        "square", [title, items[k]["headline"]], ready_made.fake_reveal(LETTERS[k], items[k]["headline"]), optional=["Qual é a falsa?", "Falso"])
+        "square", [title, items[k]["headline"]], ready_made.fake_reveal(LETTERS[k], items[k]["headline"]), optional=[tr(*ready_made.FAKE), tr(*ready_made.FALSE)])
     log.info("fake ready (Writer's artwork: %s, %s)", a1, a2)
     return _save(n, reader, edition, "fake", {"images": [n.save_image(i.png) for i in [*pics, *reveal]], "items": items, "correct_index": k})
 
@@ -178,7 +188,7 @@ async def make_challenge(n: "Core", reader: str, edition: str) -> None:
     if not r:
         raise NoStory("the challenge did not pass the Checker")
     _mark_seen(n, reader, [f.url for f in sources])
-    _save(n, reader, edition, "challenge", {"items": r[0], "correct_index": r[1]})
+    _save(n, reader, edition, "challenge", {"language": current(), "items": r[0], "correct_index": r[1]})
 
 
 def _save(n: "Core", reader: str, edition: str | None, kind: str, data: dict) -> str:
@@ -202,11 +212,11 @@ async def send_game(n: "Core", reader: dict, id_: str) -> None:
     if j["kind"] == "gap":
         if not n.db.window_open(reader["id"]):
             return n.hold(reader["id"], "game", {"id": id_})
-        text = "*Manchete furada.* O que falta aqui?"
+        text = tr("*Fill the gap.* What is missing here?", "*Manchete furada.* O que falta aqui?")
         await n.whatsapp.buttons(phone, text, [(f"game:{id_}:{i}", o) for i, o in enumerate(d["options"])], n.url(d["images"][0]))
     else:
-        text = FAKE_TEXT
-        cards = [{"image": n.url(d["images"][i]), "id": f"game:{id_}:{i}", "button": f"A falsa é a {LETTERS[i]}"} for i in range(3)]
+        text = tr(*FAKE_TEXT)
+        cards = [{"image": n.url(d["images"][i]), "id": f"game:{id_}:{i}", "button": tr(f"{LETTERS[i]} is the fake", f"A falsa é a {LETTERS[i]}")} for i in range(3)]
         if n.db.window_open(reader["id"]):
             await n.whatsapp.carousel(phone, text, cards)
         elif n.cfg.template_fake:
@@ -244,6 +254,20 @@ async def _quiz(n: "Core", i: NewsItem, source: Source) -> dict | None:
     return {"before": i.quiz.before.strip(), "after": i.quiz.after.strip(), "options": options, "correct_index": options.index(i.quiz.answer.strip())}
 
 
+async def _covers(n: "Core", news: list[tuple[NewsItem, Source]]) -> list[Picture]:
+    """One drawing per story. Code deals the colors and the layouts, so two covers of the same carousel never look alike."""
+    colors, layouts = random.sample(COVER_COLORS, len(COVER_COLORS)), random.sample(COVER_LAYOUTS, len(COVER_LAYOUTS))
+
+    async def one(k: int, i: NewsItem, f: Source) -> Picture:
+        color = colors[k % len(colors)]
+        brief = prompts.NEWS_COVER.format(story="\n".join([i.headline, i.summary, *i.article]), color=f"--{color}", layout=layouts[k % len(layouts)])
+        pics, _, by_writer = await n.writer.design(brief, "square", [i.headline, f.outlet], ready_made.news(i.headline, f.outlet, color), review=True)
+        log.info("cover ready (Writer's artwork: %s)", by_writer)
+        return pics[0]
+
+    return list(await asyncio.gather(*(one(k, i, f) for k, (i, f) in enumerate(news))))
+
+
 async def create_news(n: "Core", reader: str) -> dict:
     sources = await _sources(n, reader)
     interests = interest.of(n.db, reader)
@@ -252,13 +276,9 @@ async def create_news(n: "Core", reader: str) -> dict:
     if not news:
         raise NoStory("no news passed the Checker")
     quizzes = await asyncio.gather(*(_quiz(n, i, f) for i, f in news))
-    pics, _, by_writer = await n.writer.design(
-        "One news card. The headline is the hero, set as big as the longest one allows; the outlet is small. Serious enough for any news, "
-        "still colorful. No Peek and no signs.", "square", ["{{headline}}", "{{outlet}}"], ready_made.news_template(),
-        variants=[{"headline": i.headline, "outlet": f.outlet} for i, f in news])
-    log.info("news ready (Writer's artwork: %s)", by_writer)
+    pics = await _covers(n, news)
     _mark_seen(n, reader, [f.url for _, f in news])
-    return {"items": [{"story": new_id(), "token": stories.new_token(), "headline": i.headline, "summary": i.summary, "label": i.label, "topic": i.topic,
+    return {"items": [{"story": new_id(), "language": current(), "token": stories.new_token(), "headline": i.headline, "summary": i.summary, "label": i.label, "topic": i.topic,
                        "tags": i.tags, "article": i.article, "quiz": q, "outlet": f.outlet, "url": f.url, "image": n.save_image(p.png),
                        "facts": [x.model_dump() for x in f.excerpts]} for (i, f), p, q in zip(news, pics, quizzes)]}
 
@@ -297,29 +317,45 @@ async def send_news(n: "Core", reader: dict, id_: str) -> None:
         n.hold(reader["id"], "news", {"id": id_})
         n.db.run("UPDATE editions SET status='held' WHERE id=?", id_)
         return
-    listing = "\n\n".join(f"*{x['headline']}*\n{x['summary']}\nFonte: {x['outlet']}, {page(n, x)}" for x in items)
-    cards = [{"image": n.url(x["image"]), "text": x["summary"], "url": page(n, x), "button": "Ler notícia"} for x in items]
+    listing = "\n\n".join(f"*{x['headline']}*\n{x['summary']}\n{tr('Source', 'Fonte')}: {x['outlet']}, {page(n, x)}" for x in items)
+    cards = [{"image": n.url(x["image"]), "text": x["summary"], "buttons": card_buttons(x["story"])} for x in items]
     if len(cards) == 1:  # a carousel needs at least two
-        await n.whatsapp.link(phone, f"*Sua notícia de hoje.* {items[0]['summary']}", cards[0]["button"], cards[0]["url"], cards[0]["image"])
+        await n.whatsapp.buttons(phone, f"{tr('*Your story today.*', '*Sua notícia de hoje.*')} {items[0]['summary']}", cards[0]["buttons"], cards[0]["image"])
     else:
         try:
-            await n.whatsapp.carousel(phone, NEWS_TEXT, cards)
+            await n.whatsapp.carousel(phone, tr(*NEWS_TEXT), cards)
         except httpx.HTTPStatusError as ex:
-            log.warning("news carousel refused (%s): sending text", ex.response.status_code)
-            await n.whatsapp.text(phone, f"*Suas notícias de hoje.*\n\n{listing}")
+            log.warning("news carousel refused (%s): sending one message per story", ex.response.status_code)
+            try:
+                for c in cards:
+                    await n.whatsapp.buttons(phone, c["text"], c["buttons"], c["image"])
+            except httpx.HTTPStatusError:
+                await n.whatsapp.text(phone, f"{tr(*NEWS_TEXT)}\n\n{listing}")
     n.db.run("UPDATE editions SET status='sent' WHERE id=?", id_)
     stories.mark_sent(n.db, id_)
-    n.db.say(reader["id"], "furo", f"Suas notícias de hoje.\n\n{listing}")
+    n.db.say(reader["id"], "furo", f"{tr(*NEWS_TEXT)}\n\n{listing}")
     if not await _maybe_invite(n, reader):
         await _ask(n, reader, items)
+
+
+def card_buttons(story: str) -> list[tuple[str, str]]:
+    """WhatsApp does not let a card mix a link with reply buttons, so reading is a reply too: the link comes back at once."""
+    return [(f"read:{story}", tr("Read the story", "Ler notícia")), *((f"listen:{k}:{story}", tr(*label)) for k, label in podcast.BUTTONS.items())]
+
+
+async def open_story(n: "Core", reader: dict, story: str) -> None:
+    s = stories.get(n.db, reader["id"], story)
+    if not s:
+        return await n.tell(reader, tr(*GONE))
+    await n.whatsapp.link(reader["phone"], f"*{s['data']['headline']}*", tr("Open the story", "Abrir notícia"), page(n, s))
 
 
 async def _ask(n: "Core", reader: dict, items: list[dict]) -> None:
     """Opening a page does not count as a message. This one tap keeps the 24h window open, and says what they like."""
     if len(items) == 1:
-        text, bs = "Quer mais notícias como essa?", [(f"like:{items[0]['story']}", "Quero mais"), (f"dislike:{items[0]['story']}", "Menos disso")]
+        text, bs = tr("Want more like this?", "Quer mais como essa?"), [(f"like:{items[0]['story']}", tr("More of this", "Quero mais")), (f"dislike:{items[0]['story']}", tr("Less of this", "Menos disso"))]
     else:
-        text, bs = QUESTION, list({x["label"].casefold(): (f"like:{x['story']}", x["label"]) for x in items}.values())
+        text, bs = tr(*QUESTION), list({x["label"].casefold(): (f"like:{x['story']}", x["label"]) for x in items}.values())
     try:
         await n.whatsapp.buttons(reader["phone"], text, bs)
         n.db.say(reader["id"], "furo", f"{text} ({', '.join(b for _, b in bs)})")
@@ -330,9 +366,9 @@ async def _ask(n: "Core", reader: dict, items: list[dict]) -> None:
 async def react(n: "Core", reader: dict, story: str, value: str) -> None:
     s = stories.set_feedback(n.db, reader["id"], story, value)
     if not s:
-        return await n.tell(reader, "Não achei mais essa notícia. Me diga o assunto que eu anoto.")
+        return await n.tell(reader, tr("I cannot find that story anymore. Tell me the subject and I will note it.", "Não achei mais essa notícia. Me diga o assunto que eu anoto."))
     subject = (s["tags"] or [s["topic"]])[0]
-    await n.tell(reader, f"Anotado: {'mais' if value == 'more' else 'menos'} sobre *{subject}* nas próximas edições.")
+    await n.tell(reader, tr(f"Noted: {value} about *{subject}* in the next editions.", f"Anotado: {'mais' if value == 'more' else 'menos'} sobre *{subject}* nas próximas edições."))
 
 
 async def _maybe_invite(n: "Core", reader: dict) -> bool:
@@ -340,9 +376,10 @@ async def _maybe_invite(n: "Core", reader: dict) -> bool:
     count = n.db.one("SELECT COUNT(*) c FROM editions WHERE reader=? AND status='sent'", reader["id"])["c"]  # type: ignore[index]
     if count % GAME_EVERY:
         return False
-    kind, name = (("fake", "Qual é a falsa?"), ("gap", "Manchete furada"))[count // GAME_EVERY % 2]
+    kind, name = (("fake", tr(*ready_made.FAKE)), ("gap", tr(*ready_made.GAP)))[count // GAME_EVERY % 2]
     try:
-        await n.whatsapp.buttons(reader["phone"], f"Sobrou um minuto? Hoje tem *{name}*", [(f"play:{kind}", "Bora jogar"), ("play:no", "Hoje não")])
+        await n.whatsapp.buttons(reader["phone"], tr(f"Got a minute? Today there is *{name}*", f"Sobrou um minuto? Hoje tem *{name}*"),
+                                 [(f"play:{kind}", tr("Let's play", "Bora jogar")), ("play:no", tr("Not today", "Hoje não"))])
     except httpx.HTTPError as ex:  # the news already went out
         log.warning("invitation not sent: %s", type(ex).__name__)
         return False
@@ -364,21 +401,24 @@ async def single_game(n: "Core", reader: dict, kind: str) -> None:
 async def respond(n: "Core", reader: dict, id_: str, choice: str) -> None:
     j = n.db.one("SELECT * FROM games WHERE id=? AND reader=?", id_, reader["id"])
     if not j or not choice.isdigit() or int(choice) > 2:
-        return await n.tell(reader, "Não achei mais esse jogo. Peça outro quando quiser.")
+        return await n.tell(reader, tr("I cannot find that game anymore. Ask for another anytime.", "Não achei mais esse jogo. Peça outro quando quiser."))
     if j["answer"] is not None:
-        return await n.tell(reader, "Essa você já respondeu. Vale a primeira.")
+        return await n.tell(reader, tr("You already answered that one. The first answer counts.", "Essa você já respondeu. Vale a primeira."))
     d, e = json.loads(j["data"]), int(choice)
     correct = e == d["correct_index"]
     right_before, played_before = n.db.score(reader["id"])
-    score = f"Seu placar: {right_before + correct} de {played_before + 1}."
+    score = tr(f"Your score: {right_before + correct} of {played_before + 1}.", f"Seu placar: {right_before + correct} de {played_before + 1}.")
     if j["kind"] == "gap":
-        caption = (f"{'Na mosca.' if correct else f'Não foi dessa vez. Era *{d["options"][d["correct_index"]]}*.'}\n\n{d['context']}\n\n"
-                   f"Fonte: {d['outlet']}\n{d['url']}\n\n{score}")
+        answer = d["options"][d["correct_index"]]
+        opening = tr("Spot on.", "Na mosca.") if correct else tr(f"Not this time. It was *{answer}*.", f"Não foi dessa vez. Era *{answer}*.")
+        caption = (f"{opening}\n\n{d['context']}\n\n"
+                   f"{tr('Source', 'Fonte')}: {d['outlet']}\n{d['url']}\n\n{score}")
         image = d["images"][1]
     else:
         f = d["items"][d["correct_index"]]
-        real = "\n".join(f"{LETTERS[i]}: verdade. {x['context']}\n{x['url']}" for i, x in enumerate(d["items"]) if not x["fake"])
-        caption = (f"{'Você pegou a mentira.' if correct else 'Essa era verdade.'} A falsa era a *{LETTERS[d['correct_index']]}*.\n{f['context']}"
+        real = "\n".join(f"{LETTERS[i]}: {tr('true', 'verdade')}. {x['context']}\n{x['url']}" for i, x in enumerate(d["items"]) if not x["fake"])
+        opening = tr("You caught the lie.", "Você pegou a mentira.") if correct else tr("That one was true.", "Essa era verdade.")
+        caption = (f"{opening} {ready_made.was_fake(LETTERS[d['correct_index']])}\n{f['context']}"
                    f"{chr(10) + f['url'] if f['url'] else ''}\n\n{real}\n\n{score}")
         image = d["images"][3]
     await n.whatsapp.image(reader["phone"], n.url(image), caption)

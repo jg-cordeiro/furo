@@ -10,11 +10,14 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from . import language
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS readers(
   phone TEXT PRIMARY KEY, id TEXT UNIQUE NOT NULL, name TEXT, active INTEGER NOT NULL DEFAULT 1,
   last_incoming TEXT, created TEXT NOT NULL,
-  onboarding_status TEXT NOT NULL DEFAULT 'pending' CHECK(onboarding_status IN ('pending','done')));
+  onboarding_status TEXT NOT NULL DEFAULT 'pending' CHECK(onboarding_status IN ('pending','done')),
+  language TEXT NOT NULL DEFAULT 'en' CHECK(language IN ('en','pt')));
 CREATE TABLE IF NOT EXISTS events(key TEXT PRIMARY KEY, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS tasks(
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, reader TEXT, data TEXT NOT NULL, dedupe TEXT UNIQUE,
@@ -36,10 +39,13 @@ CREATE TABLE IF NOT EXISTS held(
   id INTEGER PRIMARY KEY, reader TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS stories(
   id TEXT PRIMARY KEY, token TEXT UNIQUE NOT NULL, reader TEXT NOT NULL, edition TEXT NOT NULL, position INTEGER NOT NULL, day TEXT NOT NULL,
-  topic TEXT NOT NULL, tags TEXT NOT NULL, data TEXT NOT NULL, sent TEXT, asked INTEGER NOT NULL DEFAULT 0,
+  topic TEXT NOT NULL, tags TEXT NOT NULL, data TEXT NOT NULL, sent TEXT, asked INTEGER NOT NULL DEFAULT 0, listened INTEGER NOT NULL DEFAULT 0,
   feedback TEXT CHECK(feedback IN ('more','less')), feedback_at TEXT, created TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS stories_reader ON stories(reader, sent);
 CREATE INDEX IF NOT EXISTS stories_edition ON stories(edition);
+CREATE TABLE IF NOT EXISTS podcasts(
+  id TEXT PRIMARY KEY, url TEXT NOT NULL, format TEXT NOT NULL CHECK(format IN ('news','debate')), data TEXT NOT NULL,
+  audio TEXT, seconds INTEGER, created TEXT NOT NULL, language TEXT NOT NULL DEFAULT 'pt', UNIQUE(url, format, language));
 CREATE TABLE IF NOT EXISTS visits(
   id TEXT NOT NULL, story TEXT NOT NULL, active INTEGER NOT NULL, scroll INTEGER NOT NULL, finished INTEGER NOT NULL,
   source INTEGER NOT NULL, back INTEGER NOT NULL, at TEXT NOT NULL, PRIMARY KEY(id, story));
@@ -76,6 +82,16 @@ class Database:
             self._c.execute("ALTER TABLE readers ADD COLUMN onboarding_status TEXT NOT NULL DEFAULT 'pending'")
         if "data" not in {c["name"] for c in self._c.execute("PRAGMA table_info(editions)")}:
             self._c.execute("ALTER TABLE editions ADD COLUMN data TEXT")
+        if "listened" not in {c["name"] for c in self._c.execute("PRAGMA table_info(stories)")}:
+            self._c.execute("ALTER TABLE stories ADD COLUMN listened INTEGER NOT NULL DEFAULT 0")
+
+        if "language" not in {c["name"] for c in self._c.execute("PRAGMA table_info(readers)")}:
+            self._c.execute("ALTER TABLE readers ADD COLUMN language TEXT NOT NULL DEFAULT 'en'")
+            self._c.execute("UPDATE readers SET language='pt'")  # until then furo only spoke Portuguese
+        if "language" not in {c["name"] for c in self._c.execute("PRAGMA table_info(podcasts)")}:  # it is part of the UNIQUE key: the table is rebuilt
+            self._c.executescript("BEGIN; ALTER TABLE podcasts RENAME TO podcasts_old;" + SCHEMA[SCHEMA.index("CREATE TABLE IF NOT EXISTS podcasts"):].split(";", 1)[0]
+                                  + "; INSERT INTO podcasts(id,url,format,data,audio,seconds,created) SELECT id,url,format,data,audio,seconds,created FROM podcasts_old;"
+                                  "DROP TABLE podcasts_old; COMMIT;")
 
     def run(self, sql: str, *a: Any) -> sqlite3.Cursor:
         with self._t:
@@ -103,12 +119,15 @@ class Database:
 
     # readers
     def reader(self, phone: str, name: str | None = None) -> tuple[dict, bool]:
-        new = self.run("INSERT OR IGNORE INTO readers(phone,id,name,created) VALUES(?,?,?,?)",
-                          phone, new_id(), name, iso(now())).rowcount == 1
+        new = self.run("INSERT OR IGNORE INTO readers(phone,id,name,created,language) VALUES(?,?,?,?,?)",
+                          phone, new_id(), name, iso(now()), language.DEFAULT).rowcount == 1
         return self.one("SELECT * FROM readers WHERE phone=?", phone), new  # type: ignore[return-value]
 
     def by_id(self, reader: str) -> dict | None:
         return self.one("SELECT * FROM readers WHERE id=?", reader)
+
+    def set_language(self, reader: str, code: str) -> None:
+        self.run("UPDATE readers SET language=? WHERE id=?", code, reader)
 
     def window_open(self, reader: str) -> bool:
         r = self.by_id(reader)

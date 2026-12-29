@@ -7,6 +7,7 @@ from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, ValidationError
 
+from . import language
 from .config import Config
 
 log = logging.getLogger(__name__)
@@ -40,7 +41,7 @@ class OpenAI:
 
     async def structured(self, role: str, system: str, user: Any, kind: type[T], max_tokens: int = 2000) -> T:
         model = self.chat(role, max_tokens).with_structured_output(kind, method="json_schema", strict=True)
-        msgs: list[Any] = [("system", system), HumanMessage(user)]
+        msgs: list[Any] = [("system", language.prompt(system)), HumanMessage(user)]
         for attempt in range(3):
             try:
                 r = await model.ainvoke(msgs)
