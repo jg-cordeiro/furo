@@ -10,13 +10,12 @@ on=(-o "$org" -s "$name")
 if [ -f .env ]; then
   fly sprites list -o "$org" >/dev/null || { echo "No access to $org. Run: fly auth login"; exit 1; }
   fly sprites info "${on[@]}" >/dev/null 2>&1 || fly sprites create -o "$org" "$name" --skip-console
-else
-  fly sprites exec "${on[@]}" --no-stdin -- sh -c 'test -s "$HOME/furo/.env"' ||
-    { echo "No access to the Sprite, or no .env here or there. The first deploy runs from a machine that has .env."; exit 1; }
+  fly sprites config update "${on[@]}" --url-auth public
+  url=$(fly sprites url "${on[@]}" --json | grep -oE 'https://[^" ]+' | head -1)
+else  # GitHub's token can only run commands on this Sprite, so the one-time setup is not repeated
+  url=$(fly sprites exec "${on[@]}" --no-stdin -- sh -c 'sed -n "s/^PUBLIC_URL=//p" "$HOME/furo/.env"' | tr -d '\r')
 fi
-fly sprites config update "${on[@]}" --url-auth public
-url=$(fly sprites url "${on[@]}" --json | grep -oE 'https://[^" ]+' | head -1)
-[ -n "$url" ] || { echo "Could not find the Sprite's URL."; exit 1; }
+[ -n "$url" ] || { echo "Could not find the Sprite's URL. The first deploy runs from a machine that has .env."; exit 1; }
 
 echo "── code"
 COPYFILE_DISABLE=1 tar czf - --exclude __pycache__ --exclude .DS_Store pyproject.toml uv.lock furo |
@@ -43,10 +42,12 @@ fly sprites exec "${on[@]}" --no-stdin --timeout 15m -- sh -lc '
   sprite-env service restart http
 '
 
-echo "── alarm clock (the Sprite sleeps when idle)"
-fly sprites automations create "${on[@]}" tick --cron '7 * * * *' --timeout 2m --exec -- sh -c '
+if [ -f .env ]; then
+  echo "── alarm clock (the Sprite sleeps when idle)"
+  fly sprites automations create "${on[@]}" tick --cron '7 * * * *' --timeout 2m --exec -- sh -c '
   secret=$(sed -n "s/^TICK_SECRET=//p" "$HOME/furo/.env")
   curl -fsS --max-time 90 --retry 5 --retry-all-errors -X POST -H "Authorization: Bearer $secret" http://localhost:8080/tick'
+fi
 
 echo "── check"
 curl -fsS --max-time 70 --retry 5 --retry-all-errors "$url/"
