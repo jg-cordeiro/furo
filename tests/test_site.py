@@ -1,0 +1,151 @@
+import time
+
+import pytest
+from conftest import FakeLLM, FakeWeb, FakeWhatsApp
+from fastapi.testclient import TestClient
+from langchain_core.messages import AIMessage
+from test_agent import ScriptedModel, call
+from test_flows import onboard, reader, says
+
+from furo import interest, stories
+from furo.app import create_app
+
+AUTH = {"authorization": "Bearer site"}
+
+
+def visit(n, s, **k):
+    stories.record_visit(n.db, s["id"], k.pop("visit", "visit-0001"), {"active": 30, "scroll": 100, "finished": True, "source": False, "back": False, **k})
+
+
+async def test_cards_open_our_page_and_one_tap_keeps_the_window(n, drain):
+    n.cfg.site_url = "https://site.test/"
+    await onboard(n, drain)
+    assert n.whatsapp.kinds()[-2:] == ["carousel", "buttons"]
+    cards, rows = n.whatsapp.sent[-2][1][1], n.db.all("SELECT * FROM stories ORDER BY position")
+    assert [c["url"] for c in cards] == [f"https://site.test/n/{s['token']}" for s in rows]
+    assert all(c["text"] and c["button"] == "Ler notícia" for c in cards) and all(s["sent"] for s in rows)
+    says(n, "Polvos", "button", button=n.whatsapp.sent[-1][1][1][1][0])
+    await drain(n)
+    assert "*animais*" in n.whatsapp.sent[-1][1][0]
+    assert {i.name: i.level for i in interest.of(n.db, reader(n)["id"])}["animais"] == "more"
+
+
+async def test_received_stories_become_files_the_agent_can_grep(n, drain):
+    await onboard(n, drain)
+    id_ = reader(n)["id"]
+    s = stories.activity(n.db, id_)[0]
+    visit(n, s)
+    m = ScriptedModel(seen=[], messages=iter([call("grep", pattern="abrir o código", path="/memories/stories"),
+                                              call("read_file", file_path="/memories" + interest.path(s)),
+                                              call("set_interest", subject="futebol", level="avoid"), AIMessage("Vale para universidades.")]))
+    n.llm.chat = lambda role, max_tokens=0: m
+    says(n, "me explica a do robô")
+    await drain(n)
+    assert n.whatsapp.sent[-1][1][0] == "Vale para universidades."
+    assert "leu até o fim" in str(m.seen[0][0].content)  # interests.md is always in context
+    results = {x.name: str(x.content) for x in m.seen[-1] if x.type == "tool"}
+    assert "lumen" in results["grep"] and "Fatos e citações" in results["read_file"]
+    after = stories.activity(n.db, id_)
+    assert [x["asked"] for x in after] == [1, 0]
+    assert "- evitar: futebol" in interest.briefing(interest.of(n.db, id_))
+    n.db.run("INSERT INTO stories SELECT 'unsent','t',reader,edition,9,day,topic,tags,data,NULL,0,NULL,NULL,created FROM stories LIMIT 1")
+    assert len(stories.activity(n.db, id_)) == 2  # only what was received
+
+
+def story(edition, tag, **k):
+    from furo.db import iso, now
+    return {"topic": "tecnologia", "tags": [tag], "sent": iso(now()), "edition": edition, "feedback": None, "feedback_at": None, "finished": 0, "asked": 0,
+            "quiz": None, "source": 0, "bounced": False, "opens": 0, "edition_opened": False, **k}
+
+
+def test_interest_levels():
+    levels = lambda rows, prefs=(): {i.name: i.level for i in interest.compute(rows, list(prefs))}
+    read = dict(opens=1, finished=1, edition_opened=True)
+    assert levels([story("1", "chips", **read), story("2", "chips", **read)])["chips"] == "keep"  # two stories are not a habit
+    assert levels([story(str(i), "chips", **read) for i in range(3)])["chips"] == "more"
+    assert levels([story(str(i), "chips") for i in range(9)])["chips"] == "keep"  # opened nothing: only busy
+    assert levels([story(str(i), "chips", edition_opened=True) for i in range(3)])["chips"] == "less"  # never "avoid" on its own
+    said = [{"name": "Chips", "level": "avoid", "at": "2026-01-01T00:00:00"}]
+    assert levels([story(str(i), "chips", **read) for i in range(9)], said)["chips"] == "avoid"  # reading does not undo a request
+    assert levels([story("1", "chips", feedback="more", feedback_at="2026-02-01T00:00:00", opens=1)], said)["chips"] == "more"  # the latest one wins
+
+
+async def test_avoided_subject_is_never_sent(n, drain):
+    await onboard(n, drain)
+    id_ = reader(n)["id"]
+    interest.prefer(n.db, id_, "Robôs", "avoid")
+    n.db.run("DELETE FROM seen")
+    n.db.enqueue("edition", id_, {"day": "d2"})
+    await drain(n)
+    assert [s["data"]["label"] for s in stories.activity(n.db, id_) if s["day"] == "d2"] == ["Polvos"]
+
+
+async def test_index_keeps_notes_when_news_pile_up(n):
+    await n.memory.save_fact_check("r", "x", "o céu é verde", "t", "Falso")
+    await n.memory.publish("r", {f"/stories/2026-01-{i:02d}-x.md": ("t", "d") for i in range(1, 29)})
+    index = await n.memory.read("r", "/index.md")
+    assert "o céu é verde" in index and index.count("/memories/stories/2026") == 15 and "2026-01-28" in index and "use grep" in index
+
+
+@pytest.fixture
+def cli(cfg):
+    cfg.site_url, cfg.site_secret, cfg.whatsapp_number = "https://site.test", "site", "+55 11 9999"
+    with TestClient(create_app(cfg, llm=FakeLLM(), web=FakeWeb(), whatsapp=FakeWhatsApp())) as c:
+        n = c.app.state.n
+        r, _ = n.db.reader("5511", "Ana")
+        n.db.run("UPDATE readers SET onboarding_status='done', last_incoming='2999' WHERE id=?", r["id"])
+        c.portal.call(n.memory.ensure, r["id"])
+        n.request_edition(r["id"])
+        wait(lambda: n.db.one("SELECT 1 FROM editions WHERE status='sent'"))
+        c.reader = r["id"]
+        yield c
+
+
+def wait(f):
+    for _ in range(150):
+        if r := f():
+            return r
+        time.sleep(0.1)
+    raise AssertionError("timeout")
+
+
+def test_page_api(cli):
+    db = cli.app.state.n.db
+    s = stories.activity(db, cli.reader)[0]
+    url = f"/api/stories/{s['token']}"
+    assert cli.get(url).status_code == 401 and cli.get("/api/stories/nope", headers=AUTH).status_code == 404
+    d = cli.get(url, headers=AUTH).json()
+    assert d["article"] and d["quiz"]["result"] is None and "correct_index" not in str(d) and len(d["others"]) == 1 and d["whatsapp"] == "55119999"
+
+    v = {"visit": "abcdefgh1", "active": 12, "scroll": 60}
+    assert cli.post(f"{url}/visit", json=v, headers=AUTH).status_code == 204
+    cli.post(f"{url}/visit", json={**v, "active": 25, "scroll": 100, "finished": True}, headers=AUTH)
+    cli.post(f"{url}/visit", json=v, headers=AUTH)  # arrives late: nothing goes back
+    a = stories.activity(db, cli.reader)[0]
+    assert (a["opens"], a["active"], a["scroll"], a["finished"]) == (1, 25, 100, 1)
+    assert cli.post(f"{url}/visit", json={**v, "scroll": 900}, headers=AUTH).status_code == 422
+
+    q = next(x for x in (s["data"]["quiz"], stories.activity(db, cli.reader)[1]["data"]["quiz"]) if x)
+    right = q["correct_index"]
+    r = cli.post(f"{url}/quiz", json={"choice": right}, headers=AUTH).json()
+    assert r["correct"] and r["score"] == {"right": 1, "played": 1}
+    again = cli.post(f"{url}/quiz", json={"choice": (right + 1) % 3}, headers=AUTH).json()
+    assert again["correct"] and again["score"]["played"] == 1  # the first answer counts
+
+    assert cli.post(f"{url}/feedback", json={"value": "less"}, headers=AUTH).status_code == 204
+    assert cli.get(url, headers=AUTH).json()["feedback"] == "less"
+    cli.post(f"{url}/feedback", json={"value": None}, headers=AUTH)
+    assert cli.get(url, headers=AUTH).json()["feedback"] is None
+
+
+def test_challenge_is_made_after_the_first_visit(cli):
+    db = cli.app.state.n.db
+    url = f"/api/stories/{stories.activity(db, cli.reader)[0]['token']}"
+    db.run("DELETE FROM seen")  # the fake web has only two stories
+    assert not db.one("SELECT 1 FROM tasks WHERE kind='challenge'")
+    cli.post(f"{url}/visit", json={"visit": "abcdefgh1", "active": 2, "scroll": 10}, headers=AUTH)
+    wait(lambda: db.one("SELECT 1 FROM games WHERE kind='challenge'"))
+    d = cli.get(f"{url}/challenge", headers=AUTH).json()
+    assert d["status"] == "ready" and len(d["headlines"]) == 3 and d["result"] is None and "fake" not in str(d)
+    r = cli.post(f"{url}/challenge", json={"choice": 0}, headers=AUTH).json()["result"]
+    assert r["items"][r["correct_index"]]["fake"] and r["score"]["played"] == 1

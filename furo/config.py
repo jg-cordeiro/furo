@@ -1,0 +1,93 @@
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from functools import cached_property, lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Config(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    # LLM: OpenAI directly. Effort: low, medium, high, xhigh or max (the model rejects none).
+    openai_api_key: str = ""
+    openai_base_url: str = ""
+    writer_model: str = "gpt-6.2-sol"
+    agent_model: str = "gpt-6.2-sol"
+    checker_model: str = "gpt-6.2-sol"
+    writer_effort: str = "medium"
+    agent_effort: str = "low"
+    checker_effort: str = "medium"
+
+    # News
+    firecrawl_api_key: str = ""
+    firecrawl_base_url: str = ""
+    google_factcheck_key: str = ""
+
+    # WhatsApp (Kapso)
+    kapso_api_key: str = ""
+    kapso_webhook_secret: str = ""
+    kapso_phone_number_id: str = ""
+    kapso_waba_id: str = ""
+    kapso_base_url: str = "https://api.kapso.ai"
+    kapso_graph_version: str = "v24.0"
+    # Approved templates. Empty = outside the 24h window furo holds the message and delivers it when the person writes.
+    template_fake: str = ""
+    template_followup: str = ""
+    template_news: str = ""
+    template_language: str = "pt_BR"
+
+    # Server
+    public_url: str = "http://localhost:8080"
+    tick_secret: str = ""
+    # Our pages. Without site_url the cards keep a "Me conta mais" button and the story is told in the conversation.
+    site_url: str = ""
+    site_secret: str = ""
+    whatsapp_number: str = ""  # the number readers write to, for the way back from the page
+    data_dir: Path = Path("data")
+    timezone: str = "America/Sao_Paulo"
+    edition_hour: int = 8
+    allowed_readers: str = ""  # phone numbers separated by commas; empty = anyone
+
+    @cached_property
+    def allowed_phones(self) -> set[str]:
+        return {"".join(c for c in t if c.isdigit()) for t in self.allowed_readers.split(",") if t.strip()}
+
+    @property
+    def db(self) -> Path:
+        return self.data_dir / "furo.db"
+
+    @property
+    def media(self) -> Path:
+        return self.data_dir / "media"
+
+    def service(self, name: str) -> tuple[str, dict[str, str]]:
+        """URL and headers of a service. On a Sprite it uses the connector, which keeps the key off the machine."""
+        key = getattr(self, f"{name}_api_key")
+        base = getattr(self, f"{name}_base_url")
+        if not base and not key:
+            base = _connector(name) or ""
+        default = {"openai": "https://api.openai.com/v1", "firecrawl": "https://api.firecrawl.dev"}[name]
+        if not base and not key:
+            raise RuntimeError(f"No access to {name}: set {name.upper()}_API_KEY or connect the connector on the Sprite.")
+        return (base or default).rstrip("/"), ({"Authorization": f"Bearer {key}"} if key else {})
+
+
+@lru_cache
+def _connector(name: str) -> str | None:
+    if not shutil.which("sprite-env"):
+        return None
+    r = subprocess.run(["sprite-env", "connectors", "find", name], capture_output=True, text=True, timeout=20)
+    try:
+        d = json.loads(r.stdout)
+    except ValueError:
+        return None
+    return d["connector"]["gateway_base_url"] if d.get("match") == "connected" else None
+
+
+@lru_cache
+def config() -> Config:
+    return Config()

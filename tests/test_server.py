@@ -1,0 +1,121 @@
+import hashlib
+import hmac
+import json
+import time
+
+import httpx
+import pytest
+from conftest import FakeLLM, FakeWeb, FakeWhatsApp
+from fastapi.testclient import TestClient
+
+from furo.app import create_app
+from furo.config import Config
+from furo.news import News, quote_exists
+from furo.whatsapp import WhatsApp, parse_event
+
+
+def event(id_="wamid.1", **m):
+    return {"message": {"id": id_, "from": "5583999990000", "type": "text", "text": {"body": "hi"}, "kapso": {"direction": "inbound"}, **m},
+            "conversation": {"contact_name": "Ana"}, "phone_number_id": "1"}
+
+
+@pytest.fixture
+def cli(cfg):
+    whatsapp = FakeWhatsApp()
+    with TestClient(create_app(cfg, llm=FakeLLM(), web=FakeWeb(), whatsapp=whatsapp)) as c:
+        c.whatsapp = whatsapp
+        yield c
+
+
+def post_event(cli, d, secret="s", **h):
+    b = json.dumps(d).encode()
+    return cli.post("/webhook", content=b, headers={"x-webhook-signature": hmac.new(secret.encode(), b, hashlib.sha256).hexdigest(),
+                                                    "x-webhook-event": "whatsapp.message.received", **h})
+
+
+def test_signed_webhook_end_to_end(cli):
+    assert post_event(cli, event(), "errado").status_code == 401
+    assert cli.post("/webhook", content=b"{}").status_code == 401
+    assert post_event(cli, event()).json()["added"] == 1
+    assert post_event(cli, event()).json()["added"] == 0
+    for _ in range(50):
+        if len(cli.whatsapp.sent) == 3:
+            break
+        time.sleep(0.1)
+    assert cli.whatsapp.kinds() == ["sticker", "text", "buttons"]
+
+
+def test_batch_and_ignored_events(cli):
+    assert post_event(cli, {"batch": True, "data": [event("a"), event("b")]}, **{"x-idempotency-key": "l"}).json()["added"] == 2
+    assert "added" not in post_event(cli, event("c"), **{"x-webhook-event": "whatsapp.message.sent"}).json()
+    assert post_event(cli, event("d", kapso={"direction": "outbound"})).json()["added"] == 0
+
+
+def test_tick_and_media_are_protected(cli, cfg):
+    assert cli.post("/tick").status_code == 401
+    assert cli.post("/tick", headers={"authorization": "Bearer t"}).status_code == 202
+    assert cli.get("/media/..%2Ffuro.db").status_code == 404
+    assert cli.get("/media/furo.db").status_code == 404
+    cfg.media.mkdir(exist_ok=True)
+    (cfg.media / ("a" * 32 + ".png")).write_bytes(b"x")
+    assert cli.get("/media/" + "a" * 32 + ".png").headers["content-type"] == "image/png"
+
+
+def test_incoming_formats():
+    b = parse_event(event(type="interactive", interactive={"type": "button_reply", "button_reply": {"id": "game:x:1", "title": "B"}}))
+    assert (b.kind, b.button) == ("button", "game:x:1")
+    t = parse_event(event(type="button", button={"payload": "open:x", "text": "Ver"}))
+    assert (t.kind, t.button) == ("button", "open:x")
+    assert parse_event(event(context={"forwarded": True})).forwarded
+    a = event(type="audio")
+    a["message"]["kapso"]["transcript"] = {"text": "resmungo", "confidence": 0.2}
+    assert parse_event(a).text == ""
+
+
+async def test_carousel_uses_meta_format():
+    seen = []
+
+    def h(req):
+        seen.append(req)
+        return httpx.Response(200, json={})
+    async with httpx.AsyncClient(transport=httpx.MockTransport(h)) as c:
+        z = WhatsApp(Config(_env_file=None, kapso_api_key="k", kapso_phone_number_id="9"), c)
+        await z.carousel("55", "hi", [{"image": f"https://x/{i}", "id": f"i{i}", "button": "A falsa é a A"} for i in range(3)])
+        with pytest.raises(ValueError):
+            await z.buttons("55", "hi", [("a", "um título comprido demais para o botão")])
+    d = json.loads(seen[0].content)
+    assert str(seen[0].url) == "https://api.kapso.ai/meta/whatsapp/v24.0/9/messages" and seen[0].headers["x-api-key"] == "k"
+    card = d["interactive"]["action"]["cards"][1]
+    assert card["card_index"] == 1 and card["type"] == "cta_url"
+    assert card["action"]["buttons"] == [{"type": "quick_reply", "quick_reply": {"id": "i1", "title": "A falsa é a A"}}]
+
+
+async def test_link_cards_use_meta_format():
+    seen = []
+
+    def h(req):
+        seen.append(json.loads(req.content)["interactive"])
+        return httpx.Response(200, json={})
+    async with httpx.AsyncClient(transport=httpx.MockTransport(h)) as c:
+        z = WhatsApp(Config(_env_file=None, kapso_api_key="k", kapso_phone_number_id="9"), c)
+        await z.carousel("55", "hi", [{"image": "https://x/i", "url": f"https://s/n/{i}", "button": "Ler notícia", "text": "t"} for i in range(2)])
+        await z.link("55", "hi", "Ler notícia", "https://s/n/1", "https://x/i")
+    action = {"name": "cta_url", "parameters": {"display_text": "Ler notícia", "url": "https://s/n/1"}}
+    assert seen[0]["action"]["cards"][1]["action"] == action and seen[0]["action"]["cards"][1]["type"] == "cta_url"
+    assert seen[1]["type"] == "cta_url" and seen[1]["action"] == action
+
+
+async def test_firecrawl():
+    def h(req):
+        d = json.loads(req.content)
+        assert d["tbs"] == "qdr:d" and d["sources"] == ["news"] and req.headers["authorization"] == "Bearer k"
+        return httpx.Response(200, json={"success": True, "data": {"news": [{"url": "https://a", "title": "T", "snippet": "S", "date": "2 hours ago"}]}})
+    async with httpx.AsyncClient(transport=httpx.MockTransport(h)) as c:
+        r = await News(Config(_env_file=None, firecrawl_api_key="k"), c).search("x")
+    assert r[0].date == "2 hours ago"
+
+
+def test_quote():
+    assert quote_exists("vai abrir o “código” do [robô](http://x)", "Ela vai abrir o código do robô hoje")
+    assert not quote_exists("vai fechar o código do robô", "Ela vai abrir o código do robô hoje")
+    assert not quote_exists("código", "código")

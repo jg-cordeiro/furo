@@ -1,0 +1,60 @@
+/* The Morning combination. The standard is in ../design.md */
+:root {
+  --ink: #1c1a5e; --blue: #4f66ff; --signal: #2f33de; --coral: #ff8272; --yolk: #ffcb45; --day: #a6d2ff; --milk: #fff; --mint: #aeebcf; --blush: #ffb9cb;
+  --headline: var(--font-headline), Georgia, serif; --text: var(--font-text), sans-serif;
+  --display: var(--font-display), sans-serif; --mono: var(--font-mono), monospace;
+}
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--day); -webkit-text-size-adjust: 100%; }
+body {
+  min-height: 100dvh; color: var(--ink); font: 450 1.125rem/1.6 var(--text); overflow-wrap: break-word;
+  background: radial-gradient(85% 620px at 88% 0, #dccfff, transparent 72%), radial-gradient(95% 620px at 8% 100%, #ffe7c4, transparent 72%), var(--day);
+}
+a { color: inherit; text-underline-offset: .2em; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; }
+button:disabled { cursor: default; }
+:focus-visible { outline: 3px solid var(--signal); outline-offset: 3px; }
+
+.page { max-width: 42rem; margin: auto; padding: 20px 20px 48px; }
+.top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 32px; }
+.top img { width: 112px; height: auto; margin-left: -4px; }
+time { font: 500 .875rem var(--mono); letter-spacing: -.02em; }
+h1 { font: 600 clamp(2.25rem, 9.5vw, 3.75rem)/1.05 var(--headline); letter-spacing: -.034em; text-wrap: balance; }
+.lead { margin-top: 16px; font-size: 1.25rem; line-height: 1.45; font-weight: 550; }
+.body { margin: 28px -8px 0; padding: 28px 24px; background: var(--milk); border-radius: 28px; }
+.body p + p { margin-top: 1.1em; }
+.source { font-weight: 600; font-size: 1rem; }
+
+.quiz { margin-top: 40px; }
+h2 { font: 800 1.5rem/1 var(--display); letter-spacing: -.03em; }
+.gap { margin-top: 14px; font: 600 1.625rem/1.35 var(--headline); letter-spacing: -.025em; }
+.hole { display: inline-block; width: 4.2em; height: .95em; border-radius: 99px; background: var(--ink); box-shadow: 0 0 0 4px var(--coral); vertical-align: -.12em; margin: 0 .2em; }
+mark { color: inherit; background: var(--yolk); border-radius: 8px; padding: 0 .2em; }
+.options { display: grid; gap: 10px; margin-top: 20px; }
+.options button { padding: 14px 20px; min-height: 52px; border-radius: 99px; background: var(--milk); font-weight: 650; text-align: left; }
+[data-state="right"] { background: var(--mint) !important; }
+[data-state="wrong"] { background: var(--blush) !important; }
+.result { min-height: 1.6em; margin-top: 12px; font-weight: 600; }
+
+.feedback { margin-top: 32px; }
+.feedback div { display: flex; flex-wrap: wrap; gap: 10px; }
+.feedback p { min-height: 1.6em; margin-top: 8px; font-size: 1rem; }
+.pill { padding: 12px 20px; min-height: 48px; border-radius: 99px; background: transparent; box-shadow: inset 0 0 0 2px var(--ink); font-weight: 650; }
+.pill[aria-pressed="true"] { background: var(--ink); color: var(--milk); }
+.talk { display: block; margin-top: 12px; padding: 18px 24px; border-radius: 99px; background: var(--signal); color: var(--milk); font-weight: 680; text-align: center; text-decoration: none; }
+
+nav { margin-top: 44px; border-top: 2px solid var(--ink); }
+nav a { display: block; padding: 18px 0; border-bottom: 1px solid rgb(28 26 94 / .25); font: 600 1.25rem/1.25 var(--headline); letter-spacing: -.02em; text-decoration: none; }
+nav .play { font: 800 1.25rem/1.25 var(--display); }
+nav a:hover { text-decoration: underline; }
+footer { margin-top: 28px; font-size: .9375rem; }
+
+.cards { list-style: none; padding: 0; margin-top: 24px; display: grid; gap: 14px; }
+.cards button { width: 100%; display: flex; gap: 18px; align-items: center; padding: 20px; background: var(--milk); border-radius: 28px; text-align: left; font: 600 1.25rem/1.25 var(--headline); letter-spacing: -.02em; }
+.letter { flex: none; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; background: var(--signal); color: var(--milk); font: 800 1.5rem/1 var(--display); }
+.cards p { padding: 10px 20px 4px; font-size: 1rem; }
+.waiting, .message { display: grid; justify-items: center; gap: 18px; text-align: center; }
+.waiting { padding: 48px 0; }
+.message { min-height: 100dvh; align-content: center; padding: 24px; }
+.message h1 { font-size: 2.25rem; }
+@media (min-width: 40rem) { .page { padding-top: 32px; } .body { padding: 36px 40px; margin-inline: -16px; } .options { grid-template-columns: repeat(3, 1fr); } .options button { text-align: center; } }
