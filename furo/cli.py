@@ -251,7 +251,7 @@ async def _start_group(topic: str, phones: list[str]) -> int:
 async def _templates(handle: str | None) -> int:
     c, error = config(), 0
     if not c.kapso_waba_id:
-        print("Fill in KAPSO_WABA_ID. Templates need your own number; the sandbox does not accept them.")
+        print("Fill in KAPSO_WABA_ID: the templates belong to the WhatsApp Business account.")
         return 1
     async with httpx.AsyncClient() as h:
         for t in template_bodies(handle):

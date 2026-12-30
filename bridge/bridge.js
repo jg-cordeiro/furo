@@ -1,5 +1,5 @@
 // WhatsApp groups through a linked device (Baileys, unofficial). Only for a dedicated number: it can be banned.
-// The official number (Kapso) keeps the private chats. This process only creates groups and speaks inside them.
+// Kapso keeps the private chats, on this same number or another. This process only creates groups and speaks inside them.
 //   npm run pair    shows a QR code to link the number, then exits
 //   npm start       serves the local API below
 import { createHash, timingSafeEqual } from 'node:crypto'

@@ -82,7 +82,7 @@ In the simulator, a number taps the matching button and `fwd: text` forwards a m
 
 ## Connect WhatsApp
 
-1. Create an account at [Kapso](https://kapso.ai) and activate the sandbox with your number. Sandbox messages use the project's credits.
+1. Create an account at [Kapso](https://kapso.ai) and connect your own number. A number that is also in the WhatsApp Business app (coexistence) can do both jobs: Kapso for the private chats and the [bridge](bridge/README.md) for the groups. Connecting it to Kapso unlinks every device, so link the bridge after that.
 2. Fill in `KAPSO_API_KEY` and `KAPSO_PHONE_NUMBER_ID`.
 3. Create `KAPSO_WEBHOOK_SECRET` and `TICK_SECRET`, each with `openssl rand -hex 32`.
 4. List only your own phones in `ALLOWED_READERS`. Without it, anyone who writes spends your credits.

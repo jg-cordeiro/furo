@@ -88,6 +88,8 @@ def create_app(cfg: Config | None = None, **parts) -> FastAPI:
         key = req.headers.get("x-idempotency-key", "")
         n = 0
         for i, item in enumerate(d["data"] if d.get("batch") else [d]):
+            if cfg.kapso_phone_number_id and item.get("phone_number_id", cfg.kapso_phone_number_id) != cfg.kapso_phone_number_id:
+                continue  # another number of the same Kapso project: the answer would leave from the wrong one
             if e := parse_event(item):
                 n += app.state.n.receive(e, f"{key}:{i}" if key else e.id)
         return {"ok": True, "added": n}
