@@ -141,7 +141,7 @@ async def _test_carousel(phone: str) -> int:
             pic = await n.render.render(_fill(template.html, {"letter": letter, "headline": m}, True), template.css, template.size, allowed=ready_made.labels(), required=[letter, m])
             cards.append({"image": n.url(n.save_image(pic.jpg)), "text": "Um cartão com o botão da edição.", **read_button(c.site_url)})
         try:
-            print(json.dumps(await n.whatsapp.carousel(phone, "Teste do carrossel do furo.", cards), indent=2))
+            print(json.dumps(await n.whatsapp.carousel(phone, "Teste do carrossel do nino.", cards), indent=2))
         except httpx.HTTPStatusError as e:
             print(f"refused ({e.response.status_code}): {e.response.text[:600]}")
             return 1

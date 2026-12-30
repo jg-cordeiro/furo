@@ -57,6 +57,7 @@ def _topic(t: Topic) -> Artwork:
     """Square: these cards have no text, and then WhatsApp shows the picture as a square."""
     return Artwork(size="square", alt=t.label, css=_BASE + """
 #stage{background:var(--from-photo);--photo:790}
+.logo{width:180px}
 .t{bottom:128px;font-size:150px;line-height:.8}
 .credit{position:absolute;left:62px;bottom:40px;font-size:30px;line-height:1}
 """, html=f'<div class="logo" data-logo="color"></div><h1 class="t h">{t.label}</h1><p class="credit">{tr(*ready_made.PHOTO)} {t.credit}</p>')
@@ -66,11 +67,11 @@ _READY = ("Your first edition is in the oven.", "Sua primeira edição está no 
 
 
 def _hello() -> Artwork:
-    return Artwork(size="square", alt=tr("Hi, I am furo.", "Oi, eu sou o furo."), css=_BASE + """
+    return Artwork(size="square", alt=tr("Hi, I am nino.", "Oi, eu sou o nino."), css=_BASE + """
 #stage{background:var(--clear);--halo:.71 .75 .38}
 .t{top:190px;font-size:176px}
 .peek{width:450px;right:76px;bottom:52px}
-""", html='<div class="logo" data-logo="color"></div><h1 class="t h">' + tr("Hi, I am<br>furo.", "Oi, eu sou<br>o furo.") + '</h1><div class="peek" data-peek="hello"></div>')
+""", html='<div class="logo" data-logo="color"></div><h1 class="t h">' + tr("Hi, I am<br>nino.", "Oi, eu sou<br>o nino.") + '</h1><div class="peek" data-peek="hello"></div>')
 
 
 def _question() -> Artwork:
@@ -111,7 +112,7 @@ def pictures() -> dict[str, tuple[Artwork, list[str], Photo | None]]:
     reveal = [tr("Octopuses punch fish", "Polvos dão socos em peixes"), "Live Science", tr(*ready_made.GAP)]
     photo = tr(*ready_made.PHOTO)
     return {
-        "hello": (_hello(), [tr("Hi, I am furo.", "Oi, eu sou o furo.")], None),
+        "hello": (_hello(), [tr("Hi, I am nino.", "Oi, eu sou o nino.")], None),
         "demo": (ready_made.gap(*gap), [tr(*ready_made.GAP), *gap], None),
         "demo-reveal": (ready_made.gap_reveal(gap[0], answer, gap[1], reveal[1], "photo", OCTOPUS), [*reveal, f"{photo} {OCTOPUS}"], _photo("octopus", OCTOPUS, (.5, .42))),
         "question": (_question(), [tr("Tell me more.", "Me conta mais.")], None),

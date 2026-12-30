@@ -28,7 +28,7 @@ def was_fake(letter: str) -> str:
 
 _BASE = """
 .top{position:absolute;left:60px;right:60px;top:52px;display:flex;justify-content:space-between;align-items:center}
-.logo{width:194px}.tag{font:600 40px/1 var(--text)}
+.logo{width:232px}.tag{font:600 40px/1 var(--text)}
 .h{font-family:var(--headline);font-weight:600;letter-spacing:-.034em;word-spacing:.02em;line-height:1;text-wrap:balance}
 .panel{background:rgba(255,255,255,.95);border-radius:44px;box-shadow:0 24px 60px -30px rgba(40,30,70,.35)}
 .source{font:500 32px/1.15 var(--text)}
@@ -68,7 +68,7 @@ def _signed(outlet: str, credit: str, width: int) -> str:
 
 
 def gap(before: str, after: str) -> Artwork:
-    px = _fit(before + after, [(34, 112), (76, 84), (200, 72)], 780)
+    px = _beside(f"{before} ____ {after}", 390, 780, (112, 96, 84, 78, 72, 66, 60), 1.08) or 54
     return Artwork(size="card", alt=f"{tr(*GAP)}: {before} (...) {after}", css=_BASE + f"""
 #stage{{--halo:.86 .72 .36}}
 .h{{position:absolute;left:60px;right:340px;top:172px;font-size:{px}px;line-height:1.08}}
@@ -92,14 +92,14 @@ def _filled(before: str, answer: str, after: str) -> str:
 def gap_reveal(before: str, answer: str, after: str, source: str, hero: Hero = "peek", credit: str = "") -> Artwork:
     """`credit` is only for a photo that does not belong to the outlet. A headline too long for the column beside the picture takes the width of the page."""
     sentence, look = " ".join(f"{before} {answer} {after}".split()), "background:var(--from-photo);--photo:580" if hero == "photo" else "--drawing:650 128 480 452;--halo:.77 .55 .4"
-    px = _beside(sentence, 350 if credit else 384, 530, (92, 84, 78, 72, 66, 62), 1.2) if hero in ("photo", "drawing") else None
+    px = _beside(sentence, 336 if credit else 370, 530, (92, 84, 78, 72, 66, 62), 1.2) if hero in ("photo", "drawing") else None
     if not px:
-        hero, look, credit, px = "peek", "--halo:.86 .72 .36", "", _fit(sentence, [(34, 104), (76, 80), (200, 68)], 780)
+        hero, look, credit, px = "peek", "--halo:.86 .72 .36", "", _beside(sentence, 350, 800, (104, 92, 80, 76, 72, 68, 62, 56), 1.2) or 50
     beside = hero != "peek"
     return Artwork(size="card", alt=f"{tr(*GAP)}: {sentence}. {source}", css=_BASE + f"""
 #stage{{{look}}}
-.top{{right:{598 if hero == "photo" else 60}px;top:50px}}.top .logo{{width:{150 if beside else 194}px}}.top .tag{{font-size:{34 if beside else 40}px}}
-.h{{position:absolute;left:60px;width:{542 if beside else 800}px;top:{136 if beside else 160}px;font-size:{px}px;line-height:1.2}}
+.top{{right:{598 if hero == "photo" else 60}px;top:50px}}.top .logo{{width:{180 if beside else 232}px}}.top .tag{{font-size:{34 if beside else 40}px}}
+.h{{position:absolute;left:60px;width:{542 if beside else 800}px;top:{150 if beside else 164}px;font-size:{px}px;line-height:1.2}}
 .in{{font-size:.7em;background:var(--milk);border-radius:.4em;padding:.02em .2em;box-shadow:inset 0 0 0 .075em var(--ink);-webkit-box-decoration-break:clone;box-decoration-break:clone}}.in b{{font-size:1.4286em;font-weight:600}}
 .f{{position:absolute;left:60px;width:530px;bottom:44px}}
 .peek{{right:60px;bottom:52px;width:250px}}
@@ -107,19 +107,20 @@ def gap_reveal(before: str, answer: str, after: str, source: str, hero: Hero = "
 
 
 def news(headline: str, outlet: str, light: str = "first-light", hero: Hero = "peek") -> Artwork:
-    """Wide: the news cards have text, and then WhatsApp crops the picture to 17:10. Nothing important in the margin it cuts.
+    """The logo has the letters of the headline, so it needs air to not read as its first line.
+    Wide: the news cards have text, and then WhatsApp crops the picture to 17:10. Nothing important in the margin it cuts.
     A real photo in the hole lights the page and goes all the way to the edges. Without one there is a drawing, or Peek. Heavy news (`overcast`) has no Peek, no drawing and no glow."""
     heavy = light == "overcast"
     if heavy and hero != "photo":
         hero = "words"
     width = {"photo": 471, "words": 1010}.get(hero, 500)
-    px = _beside(headline, 412, width - 12, (120, 96, 84, 72) if hero == "words" else (96, 84, 78, 72, 62)) or 54
+    px = _beside(headline, 384, width - 12, (120, 96, 84, 72) if hero == "words" else (96, 84, 78, 72, 62)) or 54
     look = f"--{light}" if heavy or hero != "photo" else "--from-photo"
     place = {"photo": ";--photo:640", "drawing": ";--drawing:606 84 514 532;--halo:.73 .5 .42", "peek": ";--halo:.73 .5 .42"}.get(hero, "")
     return Artwork(size="wide", alt=f"{headline} ({outlet})", css=_BASE + f"""
 #stage{{background:var({look}){place}}}
-.logo{{position:absolute;left:76px;top:62px;width:150px}}
-.h{{position:absolute;left:76px;width:{width}px;top:154px;font-size:{px}px}}
+.logo{{position:absolute;left:76px;top:58px;width:180px}}
+.h{{position:absolute;left:76px;width:{width}px;top:182px;font-size:{px}px}}
 .f{{position:absolute;left:76px;width:{width}px;bottom:62px}}
 .peek{{right:84px;top:142px;width:396px}}
 """, html=f'<div class="logo" data-logo="color"></div><h1 class="h">{e(headline)}</h1>{_signed(outlet, "", width)}' + ('<div class="peek" data-peek="reading"></div>' if hero == "peek" else ""))

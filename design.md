@@ -1,6 +1,6 @@
 ---
-name: furo
-source: furo-brand-book.html
+name: nino
+source: nino-brand-book.html
 colors:
   ink: "#16141F"
   air: "#F8F9FC"
@@ -20,9 +20,11 @@ typography:
 rounded: { panel: 44px, pill: 9999px }
 ---
 
-# furo: design
+# nino: design
 
-Padrão visual do projeto, tirado de [`furo-brand-book.html`](furo-brand-book.html). **Se os dois divergirem, vale o brand book.** A versão clara e colorida, em [`furo-brand-book-light.html`](furo-brand-book-light.html), não é mais usada.
+Padrão visual do projeto, tirado de [`nino-brand-book.html`](nino-brand-book.html). **Se os dois divergirem, vale o brand book.** A versão clara e colorida, em [`furo-brand-book-light.html`](furo-brand-book-light.html), não é mais usada.
+
+O produto se chama **nino**, sempre em minúsculas e sem til. Antes se chamava furo: o repositório, o pacote Python e os comandos ainda têm esse nome. Neste guia, "furo" é só a palavra comum, a abertura por onde a luz entra.
 
 O código usa as mesmas cores em [`furo/render/kit.css`](furo/render/kit.css), que é o kit dos modelos e das ilustrações.
 
@@ -149,15 +151,16 @@ As três usam a SIL Open Font License. O site ainda usa também a Gabarito. As v
 ## 6. Marca
 
 ### Logo
-- O "o" é primeiro uma letra. A cauda faz dele um balão de conversa e o furo é uma **abertura real**, que deixa ver a página.
+- O n e o i vêm da Literata, a fonte das manchetes. O "o" parte do da Literata, com um furo oval mais aberto e um rabinho pontudo, como as serifas. Os três já estão em contornos: não digitar o nome na fonte.
+- O "o" é primeiro uma letra. O rabinho lembra um balão de conversa e o furo é uma **abertura real**, que deixa ver a página.
 - **Cor:** Ink em qualquer página clara, liso, sem contorno.
 - **Branco**, liso, só sobre Ink, Night ou Extra.
 - **O "o"** sozinho quando o nome já aparece; **Peek** em ícones pequenos e figurinhas.
-- **Respiro:** um furo de cada lado. **Mínimo:** 60 px na tela, 15 mm impresso. Nas peças, 150 a 220 px.
+- **Respiro:** um furo de cada lado. **Mínimo:** 60 px na tela, 15 mm impresso. Nas peças, 232 px, ou 180 px ao lado de uma foto ou ilustração. Como as letras são as da manchete, deixar um respiro entre os dois, para o logo não parecer a primeira linha do título. A proporção é 362,3 × 131.
 - **Não** contornar, preencher com cor, inclinar, pôr sobre foto nem redesenhar.
 
 ### Peek
-O mascote é o "o" acordado: **Ink em qualquer luz, com duas marcas brancas**. Só as figurinhas levam contorno branco, porque o preto some no modo escuro do WhatsApp.
+O mascote é o "o" acordado, com o corpo mais redondo que o da letra: **Ink em qualquer luz, com duas marcas brancas**. Só as figurinhas levam contorno branco, porque o preto some no modo escuro do WhatsApp.
 
 - Sem globo ocular, boca, braços ou sobrancelhas. O comprimento e a curva das marcas fazem a atuação.
 - Olha para a história. Pode espiar o leitor, mas não encara.
@@ -174,7 +177,7 @@ O mascote é o "o" acordado: **Ink em qualquer luz, com duas marcas brancas**. S
 | Not sure | Falta contexto | `peek-not-sure` |
 | Thinking | Preparando uma resposta | `peek-thinking` |
 
-Outros SVGs: `furo-wordmark`, `furo-wordmark-white`, `furo-o`, `peek-icon`. Todos podem ser baixados nos botões do brand book.
+Outros SVGs: `nino-wordmark`, `nino-wordmark-white`, `nino-o`, `peek-icon`. Todos podem ser baixados nos botões do brand book.
 
 ### Forma do furo
 Silhueta que recorta as fotos e forma o corpo do Peek, em `viewBox="-44 -47 92 96.5"`:
@@ -260,7 +263,7 @@ Frases curtas e palavras simples. Diga a fonte. No máximo uma piada por ediçã
 | Diga | Não diga | Por quê |
 |---|---|---|
 | Call | Bet | Não há dinheiro nem prêmio |
-| Here's what happened | The scoop | O furo escolhe, explica e acompanha; não fez a reportagem |
+| Here's what happened | The scoop | O nino escolhe, explica e acompanha; não fez a reportagem |
 | Back at 18:00 | Stay tuned | Dê uma hora com que se possa contar |
 | O número, com a fonte | Uma porcentagem chutada | Só porcentagens vindas de uma fonte |
 
@@ -301,7 +304,7 @@ Com `prefers-reduced-motion`, logo e luz ficam parados e o Peek só se move quan
 
 - Contraste de 4,5:1 no pior ponto do fundo; 3:1 a partir de 60 px.
 - Nenhum significado depende só da cor.
-- **Alt text:** a notícia primeiro, depois o design. Ex.: "Furo cover for Maya, Thursday 2 April. Photo: a rocket lifting off. Headline: Round the Moon, then home."
+- **Alt text:** a notícia primeiro, depois o design. Ex.: "nino cover for Maya, Thursday 2 April. Photo: a rocket lifting off. Headline: Round the Moon, then home."
 
 ## 12. Antes de publicar uma peça
 
@@ -313,4 +316,4 @@ Com `prefers-reduced-motion`, logo e luz ficam parados e o Peek só se move quan
 - [ ] Notícia pesada está sem Peek, nome, palpite e piada?
 - [ ] Os dados de exemplo foram trocados?
 
-**Pendências do brand book:** testar grão e gradientes na compressão do WhatsApp (iPhone e Android), testar a leitura do logo com quem não o conhece, verificar as marcas "furo" e "Peek" e conferir as regras de uso de cada foto.
+**Pendências do brand book:** testar grão e gradientes na compressão do WhatsApp (iPhone e Android), testar a leitura do logo com quem não o conhece, verificar as marcas "nino" e "Peek", ouvir de quem fala espanhol como soa o nome (fica a um til de *niño*) e conferir as regras de uso de cada foto.

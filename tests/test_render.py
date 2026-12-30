@@ -1,6 +1,8 @@
 import re
+from io import BytesIO
 
 import pytest
+from PIL import Image
 
 from furo.agents.writer import Writer
 from furo.render import ArtworkRejected, Renderer, ready_made
@@ -176,6 +178,15 @@ async def test_every_cover_passes_its_own_rules(r, headline, light):
         assert "data-logo" in a.html and "Manchete furada" in a.html  # the game always says its name
         beside = "--photo" in a.css
         await r.render(a.html, a.css, a.size, allowed=["Foto", credit], required=[headline, outlet, "Manchete furada"], photo=photo if beside else None, drawing=drawing if hero == "drawing" else None)
+
+
+@pytest.mark.parametrize("before,answer,after", [("Polvos dão", "socos", "em peixes que não ajudam na busca por comida no mar"),
+                                                 ("Pesquisadores brasileiros descobrem", "uma nova espécie", "de sapo minúsculo na Mata Atlântica")])
+async def test_the_longest_headlines_of_the_game_have_room(r, before, answer, after):
+    for a, texts, clear in ((ready_made.gap(before, after), [before, after], (584, 628)),  # the margin at the bottom
+                            (ready_made.gap_reveal(before, answer, after, "Live Science"), [f"{before} {answer} {after}", "Live Science"], (530, 546))):  # right above the source
+        pic = await r.render(a.html, a.css, a.size, allowed=[], required=[*texts, "Manchete furada"])
+        assert Image.open(BytesIO(pic.jpg)).convert("L").crop((60, clear[0], 860, clear[1])).getextrema()[0] > 110
 
 
 def test_a_comma_stays_next_to_the_hole():

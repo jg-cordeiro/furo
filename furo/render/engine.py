@@ -212,10 +212,10 @@ def check_text(visible: str, allowed: list[str], required: list[str]) -> list[st
     flat = re.sub(r"“\s+", "“", re.sub(r"\s+”", "”", " ".join(visible.split())))
     for t in required:
         if t.startswith("“") and " ".join(t.split()) not in flat:
-            problems.append(f"The claim must appear in quotation marks, exactly like this: {t}. Without them it reads as furo's own statement.")
+            problems.append(f"The claim must appear in quotation marks, exactly like this: {t}. Without them it reads as nino's own statement.")
         elif f" {' '.join(words(t))} " not in vis:
             problems.append(f"Missing exact text: “{t}”.")
-    allowed_words = set(words(" ".join([*allowed, *required, "furo"])))
+    allowed_words = set(words(" ".join([*allowed, *required, "nino"])))
     extras = [p for p in dict.fromkeys(words(visible)) if p not in allowed_words]
     if extras:
         problems.append("Unapproved text in the artwork: " + ", ".join(extras[:12]) + ". Remove it; use only the texts provided.")

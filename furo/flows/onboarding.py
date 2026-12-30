@@ -36,8 +36,8 @@ MAX_QUESTIONS = 2
 PAUSE = 1.5  # seconds between two messages: WhatsApp may swap messages sent together
 
 # (English, Portuguese)
-HELLO = ("Hi, I'm *furo*, your news kid on WhatsApp. I bring you the news every day and check whatever people send you.\n\nGuess this one:",
-         "Oi, eu sou o *furo*, seu jornaleiro no WhatsApp. Trago notícia todo dia e apuro o que te mandarem.\n\nAdivinha essa:")
+HELLO = ("Hi, I'm *nino*, your news kid on WhatsApp. I bring you the news every day and check whatever people send you.\n\nGuess this one:",
+         "Oi, eu sou o *nino*, seu jornaleiro no WhatsApp. Trago notícia todo dia e apuro o que te mandarem.\n\nAdivinha essa:")
 DEMO = ("What do octopuses do to fish? One word is missing, and the story is real.", "O que os polvos dão em peixes? A notícia é real.")
 DEMO_OPTIONS = (["race", "punch", "hug"], ["carona", "socos", "abraços"])  # same order in both: the button only carries the index
 DEMO_ANSWER = 1

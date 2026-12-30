@@ -277,9 +277,9 @@ class GroupPlan(LLMOutput):
 
 
 class MediatorTurn(LLMOutput):
-    reason: str = Field(description="One sentence: what the people are doing now, and what would be lost if furo said nothing.")
+    reason: str = Field(description="One sentence: what the people are doing now, and what would be lost if nino said nothing.")
     move: Literal["silent", "answer", "check", "bridge", "moderate"]
-    text: str = Field(description="What furo writes in the group, up to 280 characters. Empty for silent and check.")
+    text: str = Field(description="What nino writes in the group, up to 280 characters. Empty for silent and check.")
     claim: str = Field(description="For check: the one fact to verify, neutral and complete. Otherwise empty.")
 
 

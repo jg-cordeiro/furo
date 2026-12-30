@@ -300,7 +300,7 @@ CL.load=function(n){
     }};
 };
 
-CL.hole=function(){          // furo: melts into a hole, peeks out from inside, pops back up
+CL.hole=function(){          // nino: melts into a hole, peeks out from inside, pops back up
   var tr={
     y:  [[0,0],[0.24,-5],[0.5,0],[3.36,0],[3.72,-30,QOUT],[4.08,0,QIN],[5.4,0]],
     yaw:[[0,0],[1.35,0],[1.75,-26,SNAP],[2.15,-26],[2.65,26,SNAP],[3.0,26],[3.3,0],[5.4,0]],
@@ -624,7 +624,7 @@ var last=null,api={slots:SLOTS,tick:tick,manual:false,ptr:ptr,clips:CL,bez:bez,s
 window.__panela=api;
 
 var reduced=matchMedia('(prefers-reduced-motion: reduce)'),PAGES=[['Flare','#FF4A1C'],['Yolk','#FFD23F'],['Newsprint','#F3EEF1'],['Cobalt','#2A35F0']],INKK='#1A0F0C',shown='';
-var CLIPS=[['all','Play all','Runs every movement in turn.'],['idle','Reading','Breathes, looks around and blinks. Move your pointer and it follows.'],['look','Looking','Looks left, then right, with a pause on each side.'],['load','Writing','Shrinks into the typing dots, then comes back. Every other time it is a loading ring.'],['spin','Checking','Turns all the way around, with the tail passing behind.'],['flip','Extra!','Something big happened: crouches, jumps, somersaults.'],['done','You called it','You guessed right: bounces and celebrates.'],['blocked','Not true','A fact-check came back false: shakes its head.'],['boil','Breaking','Pressure builds, then it bursts.'],['quiet','Quiet day','Slow news day: settles down and naps, with one look up.'],['think','Thinking','Shrinks a little while dots circle around it.'],['morph','Changing shape','Turns into a news page, then a lightning bolt.'],['hole','Through the hole','New, only for furo: becomes a hole, peeks out, pops back up.']];
+var CLIPS=[['all','Play all','Runs every movement in turn.'],['idle','Reading','Breathes, looks around and blinks. Move your pointer and it follows.'],['look','Looking','Looks left, then right, with a pause on each side.'],['load','Writing','Shrinks into the typing dots, then comes back. Every other time it is a loading ring.'],['spin','Checking','Turns all the way around, with the tail passing behind.'],['flip','Extra!','Something big happened: crouches, jumps, somersaults.'],['done','You called it','You guessed right: bounces and celebrates.'],['blocked','Not true','A fact-check came back false: shakes its head.'],['boil','Breaking','Pressure builds, then it bursts.'],['quiet','Quiet day','Slow news day: settles down and naps, with one look up.'],['think','Thinking','Shrinks a little while dots circle around it.'],['morph','Changing shape','Turns into a news page, then a lightning bolt.'],['hole','Through the hole','New, only for nino: becomes a hole, peeks out, pops back up.']];
 function setClip(name){SLOTS.forEach(function(s){if(s.kind==='word')return;s.order=name==='all'?ALL:[name];s.n=0;play(s,s.seq(0),0);var to=poseAt(s.clip,0,{});CH.forEach(function(c){if(ANG[c])to[c]=s.pose[c]+(to[c]-s.pose[c])-360*Math.round((to[c]-s.pose[c])/360);});s.br={t:0,from:Object.assign({},s.pose),to:to};s.ct=0;});
   mode=name;document.querySelectorAll('[data-clip]').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.clip===name);});shown='';label();if(reduced.matches){run=booted&&name!=='all'?CL[name](0).dur:0;if(!run)rest();}}
 // reduced motion: one run when asked, then a calm, front-facing pose
@@ -644,7 +644,7 @@ function logoTick(dt){var dark=document.documentElement.style.getPropertyValue('
 api.logo=logoTick;api.LG=LG;
 function setPage(h){document.documentElement.style.setProperty('--pg',h);var dark=h==='#2A35F0';SLOTS.forEach(function(s){var w=s.kind==='word',ink=w&&dark?'#F3EEF1':INKK;s.root.setAttribute('fill',ink);s.root.style.color=ink;s.ring.setAttribute('stroke',ink);s.page=s.kind==='chat'?'#fff':h;s.eyeInk=w&&dark?h:'#fff';
   s.eyes.forEach(function(y){if(y.w){y.w.setAttribute('fill',s.eyeInk);y.h.setAttribute('fill',s.eyeInk);y.q.setAttribute('fill',ink);}});draw(s);});
-  document.querySelectorAll('.furo-o').forEach(function(f){f.setAttribute('fill',dark?'#F3EEF1':INKK);f.style.color=dark?'#F3EEF1':INKK;});document.querySelectorAll('.fur').forEach(function(f){f.setAttribute('fill',dark?'#F3EEF1':INKK);f.setAttribute('stroke',dark?'#F3EEF1':INKK);});
+  document.querySelectorAll('.nino-o').forEach(function(f){f.setAttribute('fill',dark?'#F3EEF1':INKK);f.style.color=dark?'#F3EEF1':INKK;});document.querySelectorAll('.fur').forEach(function(f){f.setAttribute('fill',dark?'#F3EEF1':INKK);f.setAttribute('stroke',dark?'#F3EEF1':INKK);});
   document.querySelectorAll('[data-page]').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.page===h);});}
 document.getElementById('motions').innerHTML=CLIPS.map(function(v){return '<button type="button" data-clip="'+v[0]+'">'+v[1]+'</button>';}).join('');
 document.getElementById('pages').innerHTML=PAGES.map(function(v){return '<button type="button" class="sw" data-page="'+v[1]+'" style="background:'+v[1]+'" aria-label="'+v[0]+' page" title="'+v[0]+'"></button>';}).join('');
