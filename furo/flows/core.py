@@ -261,6 +261,8 @@ class Core:
             return await edition.react(self, reader, p[1], "more" if p[0] == "like" else "less")
         elif p[0] == "read" and len(p) == 2:
             return await edition.open_story(self, reader, p[1])
+        elif p == ["listen", "today"]:
+            return await edition.listen_today(self, reader)
         elif p[0] == "listen" and len(p) == 2:
             return await podcast.choose(self, reader, p[1])
         elif p[0] == "listen" and len(p) == 3 and p[1] in podcast.FORMATS:

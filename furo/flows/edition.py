@@ -29,7 +29,8 @@ log = logging.getLogger(__name__)
 LETTERS = "ABC"
 # (English, Portuguese)
 NEWS_TEXT = ("*Your news today.*", "*Suas notícias de hoje.*")
-QUESTION = ("Want more of which?", "Quer mais de qual?")
+LISTEN = ("Rather listen? Tap one.", "Prefere ouvir? Toque em uma.")
+LISTEN_ONE = ("Rather listen?", "Prefere ouvir?")
 MAX_NEWS = 3
 COVER_LIGHTS = ["first-light", "clear", "blossom"]
 COVER_LAYOUTS = ["headline in the left column with the outlet under it, the drawing filling the right side at almost full height",
@@ -318,9 +319,9 @@ async def send_news(n: "Core", reader: dict, id_: str) -> None:
         n.db.run("UPDATE editions SET status='held' WHERE id=?", id_)
         return
     listing = "\n\n".join(f"*{x['headline']}*\n{x['summary']}\n{tr('Source', 'Fonte')}: {x['outlet']}, {page(n, x)}" for x in items)
-    cards = [{"image": n.url(x["image"]), "text": x["summary"], "buttons": card_buttons(x["story"])} for x in items]
+    cards = [{"image": n.url(x["image"]), "text": x["summary"], **read_button(page(n, x))} for x in items]
     if len(cards) == 1:  # a carousel needs at least two
-        await n.whatsapp.buttons(phone, f"{tr('*Your story today.*', '*Sua notícia de hoje.*')} {items[0]['summary']}", cards[0]["buttons"], cards[0]["image"])
+        await n.whatsapp.link(phone, f"{tr('*Your story today.*', '*Sua notícia de hoje.*')} {items[0]['summary']}", cards[0]["button"], cards[0]["url"], cards[0]["image"])
     else:
         try:
             await n.whatsapp.carousel(phone, tr(*NEWS_TEXT), cards)
@@ -328,41 +329,50 @@ async def send_news(n: "Core", reader: dict, id_: str) -> None:
             log.warning("news carousel refused (%s): sending one message per story", ex.response.status_code)
             try:
                 for c in cards:
-                    await n.whatsapp.buttons(phone, c["text"], c["buttons"], c["image"])
-            except httpx.HTTPStatusError:
-                for x in items:
-                    await n.whatsapp.link(phone, f"*{x['headline']}*\n{x['summary']}", tr("Open the story", "Abrir notícia"), page(n, x))
+                    await n.whatsapp.link(phone, c["text"], c["button"], c["url"], c["image"])
+            except httpx.HTTPStatusError:  # the picture may be the problem
+                for x, c in zip(items, cards):
+                    await n.whatsapp.link(phone, f"*{x['headline']}*\n{x['summary']}", c["button"], c["url"])
     n.db.run("UPDATE editions SET status='sent' WHERE id=?", id_)
     stories.mark_sent(n.db, id_)
     n.db.say(reader["id"], "furo", f"{tr(*NEWS_TEXT)}\n\n{listing}")
     if not await _maybe_invite(n, reader):
-        await _ask(n, reader, items)
+        try:
+            await offer_audio(n, reader, items)
+        except httpx.HTTPError as ex:  # the news already went out
+            log.warning("audio not offered: %s", type(ex).__name__)
 
 
-def card_buttons(story: str) -> list[tuple[str, str]]:
-    """A carousel card takes two buttons at most, so the two ways to listen come after the tap (podcast.choose).
-    A card cannot mix a link with reply buttons either, so reading is a reply too: the link comes back at once."""
-    return [(f"read:{story}", tr("Read the story", "Ler notícia")), (f"listen:{story}", tr("Listen", "Ouvir"))]
+def read_button(url: str) -> dict:
+    """Opens the page at once. A card takes one link or reply buttons, never both, so listening comes in the next message (offer_audio)."""
+    return {"button": tr("Read the story", "Ler notícia"), "url": url}
 
 
 async def open_story(n: "Core", reader: dict, story: str) -> None:
+    """For the cards sent before the button became a link."""
     s = stories.get(n.db, reader["id"], story)
     if not s:
         return await n.tell(reader, tr(*GONE))
     await n.whatsapp.link(reader["phone"], f"*{s['data']['headline']}*", tr("Open the story", "Abrir notícia"), page(n, s))
 
 
-async def _ask(n: "Core", reader: dict, items: list[dict]) -> None:
-    """Opening a page does not count as a message. This one tap keeps the 24h window open, and says what they like."""
+async def offer_audio(n: "Core", reader: dict, items: list[dict]) -> None:
+    """Opening a page does not count as a message. This tap is what keeps the 24h window open."""
     if len(items) == 1:
-        text, bs = tr("Want more like this?", "Quer mais como essa?"), [(f"like:{items[0]['story']}", tr("More of this", "Quero mais")), (f"dislike:{items[0]['story']}", tr("Less of this", "Menos disso"))]
+        text, bs = tr(*LISTEN_ONE), [(f"listen:{k}:{items[0]['story']}", tr(*label)) for k, label in podcast.BUTTONS.items()]
     else:
-        text, bs = tr(*QUESTION), list({x["label"].casefold(): (f"like:{x['story']}", x["label"]) for x in items}.values())
-    try:
-        await n.whatsapp.buttons(reader["phone"], text, bs)
-        n.db.say(reader["id"], "furo", f"{text} ({', '.join(b for _, b in bs)})")
-    except httpx.HTTPError as ex:  # the news already went out
-        log.warning("question not sent: %s", type(ex).__name__)
+        labels = [x["label"].casefold() for x in items]
+        text, bs = tr(*LISTEN), [(f"listen:{x['story']}", x["label"] if labels.count(x["label"].casefold()) == 1 else tr(f"Story {k}", f"Notícia {k}"))
+                                 for k, x in enumerate(items, 1)]
+    await n.whatsapp.buttons(reader["phone"], text, bs)
+    n.db.say(reader["id"], "furo", f"{text} ({', '.join(b for _, b in bs)})")
+
+
+async def listen_today(n: "Core", reader: dict) -> None:
+    row = n.db.one("SELECT data FROM editions WHERE reader=? AND status='sent' ORDER BY created DESC", reader["id"])
+    if not row:
+        return await n.tell(reader, tr(*GONE))
+    await offer_audio(n, reader, json.loads(row["data"])["items"])
 
 
 async def react(n: "Core", reader: dict, story: str, value: str) -> None:
@@ -381,7 +391,7 @@ async def _maybe_invite(n: "Core", reader: dict) -> bool:
     kind, name = (("fake", tr(*ready_made.FAKE)), ("gap", tr(*ready_made.GAP)))[count // GAME_EVERY % 2]
     try:
         await n.whatsapp.buttons(reader["phone"], tr(f"Got a minute? Today there is *{name}*", f"Sobrou um minuto? Hoje tem *{name}*"),
-                                 [(f"play:{kind}", tr("Let's play", "Bora jogar")), ("play:no", tr("Not today", "Hoje não"))])
+                                 [(f"play:{kind}", tr("Let's play", "Bora jogar")), ("listen:today", tr("Listen to the news", "Ouvir as notícias"))])
     except httpx.HTTPError as ex:  # the news already went out
         log.warning("invitation not sent: %s", type(ex).__name__)
         return False

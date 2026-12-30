@@ -6,7 +6,7 @@ from test_flows import onboard, reader, says
 
 from furo import interest, stories
 from furo import schemas as S
-from furo.flows import podcast
+from furo.flows import edition, podcast
 from furo import language, voice
 from furo.whatsapp import WhatsApp
 
@@ -40,6 +40,19 @@ async def test_listen_on_the_card_asks_how(n, drain):
     await drain(n)
     assert n.whatsapp.kinds() == ["buttons"]
     assert n.whatsapp.sent[0][1][1] == [(f"listen:news:{s['id']}", "Ouvir a notícia"), (f"listen:debate:{s['id']}", "Ouvir especialistas")]
+
+
+async def test_audio_offer_reaches_every_story(n, drain):
+    await onboard(n, drain)
+    r, items = reader(n), json.loads(n.db.one("SELECT data FROM editions")["data"])["items"]
+    n.whatsapp.sent.clear()
+    says(n, "x", "button", button="listen:today")
+    await drain(n)
+    assert [b for b, _ in n.whatsapp.sent[0][1][1]] == [f"listen:{x['story']}" for x in items]
+    await edition.offer_audio(n, r, [{**x, "label": "IA"} for x in items])  # same label twice: both stay reachable
+    assert [t for _, t in n.whatsapp.sent[1][1][1]] == ["Notícia 1", "Notícia 2"]
+    await edition.offer_audio(n, r, items[:1])
+    assert [b for b, _ in n.whatsapp.sent[2][1][1]] == [f"listen:{k}:{items[0]['story']}" for k in podcast.FORMATS]
 
 
 async def test_debate_has_four_voices_in_turns_and_is_reused(n, drain):
@@ -101,7 +114,7 @@ async def test_refused_carousel_still_offers_audio(n, drain):
     n.db.run("DELETE FROM seen")
     n.db.enqueue("edition", reader(n)["id"], {"day": "d2"})
     await drain(n)
-    assert n.whatsapp.kinds()[:2] == ["buttons", "buttons"] and len(n.whatsapp.sent[0][1][1]) == 2
+    assert n.whatsapp.kinds()[:2] == ["link", "link"] and n.whatsapp.sent[2][1][1][0][0].startswith("listen:")
 
 
 async def test_audio_and_two_buttons_format(cfg):
