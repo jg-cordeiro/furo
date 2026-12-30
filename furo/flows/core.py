@@ -232,7 +232,8 @@ class Core:
         if any(p.startswith("/stories/") for p in opened):  # they talked about a story: that is interest too
             stories.mark_asked(self.db, reader["id"], [s["id"] for s in stories.activity(self.db, reader["id"]) if interest.path(s) in opened])
         text, urls = links.extract(r or tr("I got lost. Can you say it another way?", "Me perdi aqui. Pode dizer de outro jeito?"))
-        await self.show(reader, text, [(u, tr("Another link:", "Outro link:")) for u in urls])
+        titles = {s["data"]["url"]: s["data"]["headline"] for s in stories.activity(self.db, reader["id"])} if len(urls) > 1 else {}
+        await self.show(reader, text, [(u, links.lead(titles.get(u, ""))) for u in urls])
         self.db.enqueue("archive", reader["id"])
         self.wake.set()
 

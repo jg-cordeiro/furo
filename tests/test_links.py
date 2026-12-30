@@ -25,6 +25,13 @@ def test_button_always_fits():
     assert links.button("https://site.test/n/1", "https://site.test/") == "Abrir notícia"
 
 
+def test_every_link_says_what_it_opens():
+    assert links.lead("FTC opens *inquiry* into AI companions | FTC") == "*FTC opens inquiry into AI companions*"
+    assert links.lead("") == links.lead("https://a.com/1") == "Mais sobre isso:"
+    long = links.lead("palavra " * 60)
+    assert len(long) <= 163 and long.endswith("palavra…*")
+
+
 async def test_one_button_per_source(n):
     r, _ = n.db.reader("5511999990000")
     await n.show(r, "*Falso.* Não vai.", [("https://a.com/1", ""), ("https://b.com/2", "Outra fonte:"), ("https://a.com/1", "de novo")], "https://furo.test/i.png")
