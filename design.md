@@ -24,7 +24,7 @@ rounded: { panel: 44px, pill: 9999px }
 
 Padrão visual do projeto, tirado de [`nino-brand-book.html`](nino-brand-book.html). **Se os dois divergirem, vale o brand book.** A versão clara e colorida, em [`furo-brand-book-light.html`](furo-brand-book-light.html), não é mais usada.
 
-O produto se chama **nino**, sempre em minúsculas e sem til. Antes se chamava furo: o repositório, o pacote Python e os comandos ainda têm esse nome. Neste guia, "furo" é só a palavra comum, a abertura por onde a luz entra.
+O produto se chama **nino**, sempre em minúsculas e sem til. Antes se chamava furo: o pacote Python, os comandos e o banco ainda têm esse nome. Neste guia, "furo" é só a palavra comum, a abertura por onde a luz entra.
 
 O código usa as mesmas cores em [`furo/render/kit.css`](furo/render/kit.css), que é o kit dos modelos e das ilustrações.
 
