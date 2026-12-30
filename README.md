@@ -9,7 +9,7 @@ Made by João and Gervásio for Fly.io's [Hack-mas 2026](https://fly.io/hackmas)
 | You see | What happens |
 |---|---|
 | **Welcome** | A first game right away, picture cards to choose a subject, one or two questions, and the first edition |
-| **Today's news** | Up to three stories in a carousel, chosen for the reader. Each card has a short text and one button, which opens our page at once. The next message offers the audio |
+| **Today's news** | Up to three stories in a carousel, chosen for the reader. They come first from [the news](https://thenewscc.beehiiv.com/) in Portuguese or [Morning Brew](https://www.morningbrew.com/) in English; other known outlets complete the edition. Each card has a short text and one button, which opens our page at once. The next message offers the audio |
 | **Listen** | The reader picks one of two ways. “Ouvir a notícia”: two hosts tell the story. “Ouvir especialistas”: a moderator and three invented specialists debate it. Made only after the tap, up to 15 minutes |
 | **The page** | The whole story with its source, a “Manchete furada” about it, “Quero mais disso” / “Menos disso”, and “Qual é a falsa?” |
 | **Qual é a falsa?** (which one is fake?) | A carousel with three headlines, two true and one false. The false one is a debunked rumor or a company that does not exist |

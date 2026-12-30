@@ -26,6 +26,9 @@ class FakeWeb:
     async def checks(self, query, limit=5):
         return [] if self.no_evidence else [Hit("https://aosfatos.org/3", "WhatsApp vai cobrar de quem não encaminhar", "false")]
 
+    async def front_page(self, queries, today):
+        return []
+
     async def read(self, url):
         return self.pages.get(url)
 

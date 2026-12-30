@@ -62,7 +62,7 @@ Choose: a concrete event with a clear fact; original reporting or an official so
 about; different subjects from one another.
 <interests>, when present, was computed from what the reader does: favor "mais", choose "menos" only for something big,
 never choose "evitar". When it asks for something new, put one strong story from an unlisted subject among the first three.
-Do not choose: opinion, listicles, ads, unconfirmed rumors, stock tips, crimes, personal tragedies.
+Do not choose: opinion, listicles, ads, round-ups that join several stories ("um giro pelas notícias"), looks back at the year, unconfirmed rumors, stock tips, crimes, personal tragedies.
 Return fewer indexes than asked, or none, when the rest is weak. {UNTRUSTED}"""
 
 READ = f"""You are a reporter taking notes from one page for a colleague who will not be able to open it.
