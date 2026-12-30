@@ -1,9 +1,9 @@
 # Groups
 
-furo hosts group conversations from a second WhatsApp number, linked like WhatsApp Web with [Baileys](https://github.com/WhiskeySockets/Baileys).
+furo hosts group conversations from a WhatsApp number linked like WhatsApp Web with [Baileys](https://github.com/WhiskeySockets/Baileys).
 
 **This is not an official API.** Meta's own group API needs an Official Business Account, so this is a workaround that goes against WhatsApp's terms:
-the number can be banned at any time. Use a number only for this, never your own. The private chats stay on the official number.
+the number can be banned at any time. Use a number that belongs to furo, never your own. It can be the same one that Kapso uses (coexistence), but then a ban stops the private chats too.
 
 1. `npm ci && npm run pair`, then read the QR code with the dedicated phone (Linked devices).
 2. Set `GROUPS_SECRET` in `.env` (`openssl rand -hex 32`).

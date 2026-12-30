@@ -121,3 +121,11 @@ def test_quote():
     assert quote_exists("vai abrir o “código” do [robô](http://x)", "Ela vai abrir o código do robô hoje")
     assert not quote_exists("vai fechar o código do robô", "Ela vai abrir o código do robô hoje")
     assert not quote_exists("código", "código")
+
+
+def test_only_new_messages_to_our_number_count(cli, cfg):
+    cfg.kapso_phone_number_id = "1"
+    for n, origin in enumerate(("business_app", "history_sync")):
+        assert post_event(cli, event(f"old.{n}", kapso={"direction": "inbound", "origin": origin})).json()["added"] == 0
+    assert post_event(cli, {**event("wamid.other"), "phone_number_id": "2"}).json()["added"] == 0
+    assert post_event(cli, event("wamid.ours")).json()["added"] == 1

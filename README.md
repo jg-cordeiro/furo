@@ -9,7 +9,7 @@ Made by João and Gervásio for Fly.io's [Hack-mas 2026](https://fly.io/hackmas)
 | You see | What happens |
 |---|---|
 | **Welcome** | A first game right away, picture cards to choose a subject, one or two questions, and the first edition |
-| **Today's news** | Up to three stories in a carousel, chosen for the reader. Each card has a short text and two buttons: read it on our page, or listen to it. A one-tap question follows |
+| **Today's news** | Up to three stories in a carousel, chosen for the reader. Each card has a short text and one button, which opens our page at once. The next message offers the audio |
 | **Listen** | The reader picks one of two ways. “Ouvir a notícia”: two hosts tell the story. “Ouvir especialistas”: a moderator and three invented specialists debate it. Made only after the tap, up to 15 minutes |
 | **The page** | The whole story with its source, a “Manchete furada” about it, “Quero mais disso” / “Menos disso”, and “Qual é a falsa?” |
 | **Qual é a falsa?** (which one is fake?) | A carousel with three headlines, two true and one false. The false one is a debunked rumor or a company that does not exist |
@@ -82,7 +82,7 @@ In the simulator, a number taps the matching button and `fwd: text` forwards a m
 
 ## Connect WhatsApp
 
-1. Create an account at [Kapso](https://kapso.ai) and activate the sandbox with your number. Sandbox messages use the project's credits.
+1. Create an account at [Kapso](https://kapso.ai) and connect your own number. A number that is also in the WhatsApp Business app (coexistence) can do both jobs: Kapso for the private chats and the [bridge](bridge/README.md) for the groups. Connecting it to Kapso unlinks every device, so link the bridge after that.
 2. Fill in `KAPSO_API_KEY` and `KAPSO_PHONE_NUMBER_ID`.
 3. Create `KAPSO_WEBHOOK_SECRET` and `TICK_SECRET`, each with `openssl rand -hex 32`.
 4. List only your own phones in `ALLOWED_READERS`. Without it, anyone who writes spends your credits.

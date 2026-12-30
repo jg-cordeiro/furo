@@ -131,7 +131,7 @@ async def _simulate() -> int:
 
 async def _test_carousel(phone: str) -> int:
     from .app import assemble
-    from .flows.edition import card_buttons
+    from .flows.edition import read_button
     from .render import ready_made
     from .agents.writer import _fill
     c = config()
@@ -139,7 +139,7 @@ async def _test_carousel(phone: str) -> int:
         cards, template = [], ready_made.fake_template()
         for letter, m in zip("ABC", ("Este é o primeiro cartão", "Este é o segundo cartão", "Este é o terceiro cartão")):
             pic = await n.render.render(_fill(template.html, {"letter": letter, "headline": m}, True), template.css, template.size, allowed=ready_made.labels(), required=[letter, m])
-            cards.append({"image": n.url(n.save_image(pic.jpg)), "text": "Um cartão com os dois botões da edição.", "buttons": card_buttons(f"test-{letter}")})
+            cards.append({"image": n.url(n.save_image(pic.jpg)), "text": "Um cartão com o botão da edição.", **read_button(c.site_url)})
         try:
             print(json.dumps(await n.whatsapp.carousel(phone, "Teste do carrossel do furo.", cards), indent=2))
         except httpx.HTTPStatusError as e:
@@ -251,7 +251,7 @@ async def _start_group(topic: str, phones: list[str]) -> int:
 async def _templates(handle: str | None) -> int:
     c, error = config(), 0
     if not c.kapso_waba_id:
-        print("Fill in KAPSO_WABA_ID. Templates need your own number; the sandbox does not accept them.")
+        print("Fill in KAPSO_WABA_ID: the templates belong to the WhatsApp Business account.")
         return 1
     async with httpx.AsyncClient() as h:
         for t in template_bodies(handle):
