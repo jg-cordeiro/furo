@@ -1,10 +1,10 @@
-"""Turns HTML/CSS, ready-made or written by the Writer, into a JPEG. The grain of the light makes a PNG five times heavier.
+"""Turns our templates into a JPEG, with a photo or a drawing in them. The grain of the light makes a PNG five times heavier.
 
-The Writer is free to lay things out, but its code is treated as untrusted content:
-  1. the HTML goes through an allowlist (no scripts, external images, forms or links);
+The texts and the drawings come from an LLM, so everything is treated as untrusted content:
+  1. the HTML and the SVG go through an allowlist (no scripts, external images, forms or links);
   2. the CSS cannot load anything from outside;
   3. the page opens without JavaScript and without network;
-  4. the result is measured. What fails goes back to the Writer as a list of problems.
+  4. the result is measured. A drawing that fails goes back to the Writer with the problem.
 """
 from __future__ import annotations
 
@@ -147,6 +147,57 @@ def place_photo(photo: Photo, css: str, W: int, H: int) -> tuple[str, str]:
             f'<clipPath id="hole"><path d="{path}"/></clipPath><image href="{data_uri(im)}" x="{x0}" y="{y0}" width="{x1 - x0}" height="{y1 - y0}" '
             'preserveAspectRatio="xMidYMid slice" clip-path="url(#hole)"/></svg></div>')
     return html, ":root{--from-photo:url(" + light.from_photo(im, W, H, (x, y, w, h)) + ") 0 0/100% 100% no-repeat}"
+
+
+_INK_AND_LIGHT = {f"var(--{c})" for c in ("ink", "milk", "air", "sky", "butter", "apricot", "coral", "blush", "lilac", "mint")} | {"none"}
+_CANVAS = 900  # the drawing has 600 units. The rest shows what leaves it
+
+
+_SHAPES = {"path", "circle", "ellipse", "rect", "polygon", "polyline", "line"}
+
+
+def drawing_problems(svg: str) -> list[str]:
+    tags = set(re.findall(r"<([a-z0-9]+)", svg))
+    if tags - _SHAPES - {"g"} or re.sub(r"<[^>]*>", "", svg).strip():  # nothing the Checker did not see may be written in the picture
+        return ["Only shapes: no words and no HTML."]
+    if not tags & _SHAPES:
+        return ["There is no shape in the drawing."]
+    if _FORBIDDEN_CSS.search(svg):
+        return [_CSS_WARNING]
+    colors = {c.strip() for pair in re.findall(r'\b(?:fill|stroke)="([^"]*)"|\b(?:fill|stroke)\s*:\s*([^;"]+)', svg) for c in pair if c}
+    if bad := sorted(colors - _INK_AND_LIGHT):
+        return [f"Colors outside the kit: {', '.join(bad[:6])}. Use only var(--ink), var(--milk), var(--sky), var(--butter), var(--apricot), var(--coral), var(--blush), var(--lilac) and var(--mint)."]
+    return []
+
+
+def trim(png: bytes) -> bytes:
+    """Cuts a drawing to what was painted, so it always fills its place. Raises when it does not work as a hero."""
+    im = Image.open(io.BytesIO(png)).convert("RGBA")
+    box = im.getchannel("A").point(lambda a: 255 if a > 8 else 0).getbbox()
+    unit = im.width / _CANVAS
+    w, h = ((box[2] - box[0]) / unit, (box[3] - box[1]) / unit) if box else (0, 0)
+    problems = []
+    if max(w, h) < 200:
+        problems.append("The drawing is almost empty. Fill the canvas with the object.")
+    elif not .5 <= w / h <= 2:
+        problems.append(f"The drawing is {w:.0f} units wide and {h:.0f} tall. Choose an object or an angle closer to a square.")
+    if box and (box[0] <= 1 or box[1] <= 1 or box[2] >= im.width - 1 or box[3] >= im.height - 1):
+        problems.append("The drawing leaves the canvas. Keep the whole object between 0 and 600.")
+    if problems:
+        raise ArtworkRejected(problems)
+    out = io.BytesIO()
+    im.crop(box).save(out, "PNG")
+    return out.getvalue()
+
+
+def place_drawing(png: bytes, css: str) -> str:
+    """The drawing as large as it fits in the place the artwork gives it with `--drawing: x y width height`, in px, and in the middle of it."""
+    place = _numbers(css, "drawing", 4)
+    if not place:
+        return ""
+    x, y, w, h = place
+    return (f'<img data-drawing alt="" src="data:image/png;base64,{base64.b64encode(png).decode()}" '
+            f'style="position:absolute;left:{x:g}px;top:{y:g}px;width:{w:g}px;height:{h:g}px;object-fit:contain">')
 
 
 def words(text: str) -> list[str]:
@@ -333,9 +384,9 @@ class Renderer:
         self._browser = self._pw = None
 
     async def render(self, html: str, css: str, size: str, *, allowed: list[str], required: list[str],
-                     strict: bool = True, photo: Photo | None = None) -> Picture:
+                     strict: bool = True, photo: Photo | None = None, drawing: bytes | None = None) -> Picture:
         """Returns the picture or raises ArtworkRejected with everything that has to change.
-        `strict=False` is only for ready-made artwork, written by us: it logs the problem and delivers."""
+        `strict=False` logs the problem and delivers: for the reader, a small defect is better than no picture."""
         W, H = SIZES[size]
         if len(html) + len(css) > 40_000:
             raise ArtworkRejected(["HTML and CSS exceed 40,000 characters. Simplify."])
@@ -354,6 +405,8 @@ class Renderer:
         if photo:
             hole, from_photo = await asyncio.to_thread(place_photo, photo, css, W, H)
             body, lit = hole + body, lit + from_photo
+        elif drawing:
+            body = place_drawing(drawing, css) + body
         page = (
             '<!doctype html><html lang="pt-BR"><meta charset="utf-8">'
             '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; font-src data:; img-src data:">'
@@ -369,10 +422,37 @@ class Renderer:
         if problems and strict:
             raise ArtworkRejected(problems)
         if problems:
-            log.warning("ready-made artwork has a defect: %s", "; ".join(problems))
+            log.warning("artwork has a defect: %s", "; ".join(problems))
         out = io.BytesIO()
         Image.open(io.BytesIO(png)).convert("RGB").save(out, "JPEG", quality=90, subsampling=0, optimize=True)
         return Picture(out.getvalue(), W, H)
+
+    async def draw(self, svg: str) -> bytes:
+        """The Writer's drawing alone, on nothing, as a PNG cut to its edges. Raises ArtworkRejected with what has to change."""
+        if len(svg) > 40_000:
+            raise ArtworkRejected(["The drawing exceeds 40,000 characters. Simplify."])
+        cleaned = re.sub(r"</?svg\b[^>]*>", "", clean_html(f"<svg>{svg}</svg>"))  # only its shapes: the canvas is ours
+        if problems := drawing_problems(cleaned):
+            raise ArtworkRejected(problems)
+        edge = (_CANVAS - 600) // 2
+        page = ('<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'">'
+                f'<style>{(Path(__file__).parent / "kit.css").read_text()}html,body{{background:none!important}}'
+                f'svg{{width:{_CANVAS}px;height:{_CANVAS}px;overflow:hidden!important;fill:var(--milk);stroke:var(--ink);stroke-width:12;stroke-linejoin:round;stroke-linecap:round}}</style>'
+                f'<svg viewBox="{-edge} {-edge} {_CANVAS} {_CANVAS}">{cleaned}</svg>')
+        try:
+            async with self._slots, asyncio.timeout(40):
+                ctx = await (await self._get_browser()).new_context(viewport={"width": _CANVAS, "height": _CANVAS}, device_scale_factor=2, java_script_enabled=False, offline=True)
+                try:
+                    pg = await ctx.new_page()
+                    pg.set_default_timeout(15_000)
+                    await pg.route("**/*", lambda r: r.abort())
+                    await pg.set_content(page, wait_until="load")
+                    png = await pg.screenshot(type="png", omit_background=True, animations="disabled")
+                finally:
+                    await ctx.close()
+        except TimeoutError:
+            raise ArtworkRejected(["The drawing took too long to open. Simplify it."]) from None
+        return await asyncio.to_thread(trim, png)
 
     async def _shoot(self, page: str, W: int, H: int) -> tuple[dict, bytes, Image.Image]:
         browser = await self._get_browser()

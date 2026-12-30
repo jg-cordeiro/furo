@@ -42,15 +42,8 @@ async def _artwork(n: "Core", claim: str, ruling: Ruling, sources: list[Source])
     label = verdict_label(ruling.verdict)
     line = f"{sources[0].outlet}, {_clock(n)}" if sources else f'{tr("Still on it.", "Sigo de olho.")} {_clock(n)}'
     short = ruling.short.strip() if len(ruling.short.strip()) <= 90 else ""
-    sign = ready_made.SIGNS[ruling.verdict]
-    pics, _, by_writer = await n.writer.design(
-        f'Verdict on a claim that a reader forwarded. The verdict word is the hero, next to the sign <div data-sign="{sign}"></div>. '
-        "The claim must read as a quote being checked, never as furo's own statement. The reason and the source go under the verdict."
-        + (" The subject is heavy: no Peek, no halo, nothing playful." if ruling.heavy else ""),
-        "square", [f"“{claim}”", label, line], ready_made.verdict(ruling.verdict, label, claim, line, short, ruling.heavy),
-        optional=[tr(*ready_made.CHECKED), *([short] if short else [])])
-    log.info("verdict %s (Writer's artwork: %s)", ruling.verdict, by_writer)
-    return n.save_image(pics[0].jpg)
+    pic = await n.writer.ready(ready_made.verdict(ruling.verdict, label, claim, line, short, ruling.heavy), [f"“{claim}”", label, line, *([short] if short else [])])
+    return n.save_image(pic.jpg)
 
 
 def _next_check(checks: int) -> str | None:

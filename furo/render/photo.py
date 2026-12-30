@@ -53,6 +53,12 @@ def data_uri(im: Image.Image) -> str:
 
 
 def thumbnail(content: bytes) -> str:
-    im = _open(content)
+    im = Image.open(io.BytesIO(content))
+    if im.mode == "RGBA":  # a drawing: on the page it stands on something light
+        page = Image.new("RGBA", im.size, "#EAF1FC")
+        page.alpha_composite(im)
+        im = page.convert("RGB")
+    else:
+        im = _open(content)
     im.thumbnail((768, 768))
     return data_uri(im)

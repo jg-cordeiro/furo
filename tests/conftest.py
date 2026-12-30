@@ -40,7 +40,7 @@ class FakeWeb:
 
 class FakeLLM:
     def __init__(self):
-        self.requests, self.artworks, self.overrides = [], [], {}
+        self.requests, self.overrides = [], {}
 
     def chat(self, role, max_tokens=0):
         raise AssertionError("tests never call a real LLM")
@@ -79,10 +79,12 @@ class FakeLLM:
             return S.Ruling(reasoning="", verdict="false", explanation="É boato antigo, segundo o Aos Fatos.", evidence=[0])
         if kind is S.PhotoCheck:
             return S.PhotoCheck(shows="Um robô", reason="", usable=True, x=.6, y=.4)
-        if kind is S.Artwork:
-            if self.artworks:
-                return self.artworks.pop(0)
-            raise RuntimeError("no artwork: use the ready-made one")
+        if kind is S.DrawingIdeas:
+            return S.DrawingIdeas(objects=["um robô", "uma panela", "um fogão"])
+        if kind is S.Drawing:
+            return S.Drawing(svg='<rect x="60" y="100" width="480" height="400" fill="var(--coral)"/>')
+        if kind is S.DrawingCheck:
+            return S.DrawingCheck(sees="Uma panela", usable=True, score=4)
         if kind is S.HostTurn:
             if "[tapped “Espaço”]" in user or "questions_left: 0" in user:
                 return S.HostTurn(reason="", interests=["espaço"], avoid=[], next="finish", message="Espaço, anotado.", options=[])

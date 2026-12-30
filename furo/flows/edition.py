@@ -122,15 +122,11 @@ async def create_gap(n: "Core", reader: str, sources: list[Source], edition: str
     before, after = p.before.strip(), p.after.strip()
     options = [p.answer, *p.wrong]
     random.shuffle(options)
-    texts = [t for t in (before, after) if t]
-    pics, _, a1 = await n.writer.design(
-        "A true headline with a HOLE where words are missing. Draw the hole inline between the two texts, as wide as a word; "
-        "it is the hero. Never write the answer or the options.\n"
-        f"Reading order: {before!r} + HOLE + {after!r}", "card", texts, ready_made.gap(before, after), optional=[tr(*ready_made.GAP)])
-    photo = await _photo(n, f, f"{p.sentence}. {p.context}")  # the answer opens onto the real thing
-    reveal = await n.writer.ready(ready_made.gap_reveal(p.sentence, f.outlet, photo and photo.credit), [p.sentence, f.outlet], photo)
-    names = [n.save_image(pics[0].jpg), n.save_image(reveal.jpg)]
-    log.info("gap ready (Writer's artwork: %s, photo: %s)", a1, bool(photo))
+    question = await n.writer.ready(ready_made.gap(before, after), [tr(*ready_made.GAP), *(t for t in (before, after) if t)])
+    photo, drawing = await _hero(n, f, f"{p.sentence}. {p.context}")  # the answer opens onto the real thing
+    reveal = await n.writer.ready(ready_made.gap_reveal(before, p.answer, after, f.outlet, "photo" if photo else "drawing" if drawing else "peek"),
+                                  [tr(*ready_made.GAP), p.sentence, f.outlet], photo, drawing)
+    names = [n.save_image(question.jpg), n.save_image(reveal.jpg)]
     return _save(n, reader, edition, "gap", {
         "images": names, "options": options, "correct_index": options.index(p.answer), "sentence": p.sentence, "context": p.context, "url": f.url, "outlet": f.outlet})
 
@@ -154,16 +150,10 @@ async def create_fake(n: "Core", reader: str, sources: list[Source], edition: st
     if not r:
         return None
     items, k = r
-    pics, _, a1 = await n.writer.design(
-        "One card of a game with three headlines, two true and one false. The label must be impossible to miss, so a screenshot of a single card "
-        "is never mistaken for news.", "square", [tr(*ready_made.FAKE), "{{letter}}", "{{headline}}"], ready_made.fake_template(),
-        variants=[{"letter": LETTERS[i], "headline": x["headline"]} for i, x in enumerate(items)])
-    title = ready_made.was_fake(LETTERS[k])
-    reveal, _, a2 = await n.writer.design(
-        "The reveal: which headline was false. Make it unmistakable that the quoted headline is FALSE. You may use the sign data-sign=\"false\".",
-        "square", [title, items[k]["headline"]], ready_made.fake_reveal(LETTERS[k], items[k]["headline"]), optional=[tr(*ready_made.FAKE), tr(*ready_made.FALSE)])
-    log.info("fake ready (Writer's artwork: %s, %s)", a1, a2)
-    return _save(n, reader, edition, "fake", {"images": [n.save_image(i.jpg) for i in [*pics, *reveal]], "items": items, "correct_index": k})
+    card, label = ready_made.fake_template(), tr(*ready_made.FAKE)
+    pics = [await n.writer.ready(card, [label, "{{letter}}", "{{headline}}"], values={"letter": LETTERS[i], "headline": x["headline"]}) for i, x in enumerate(items)]
+    pics.append(await n.writer.ready(ready_made.fake_reveal(LETTERS[k], items[k]["headline"]), [label, ready_made.was_fake(LETTERS[k]), tr(*ready_made.FALSE), items[k]["headline"]]))
+    return _save(n, reader, edition, "fake", {"images": [n.save_image(i.jpg) for i in pics], "items": items, "correct_index": k})
 
 
 def request_challenge(n: "Core", reader: str, edition: str) -> bool:
@@ -269,14 +259,20 @@ async def _photo(n: "Core", source: Source, story: str) -> Photo | None:
     return Photo(content, "", (min(1, max(0, c.x)), min(1, max(0, c.y))))
 
 
+async def _hero(n: "Core", source: Source, story: str, heavy: bool = False) -> tuple[Photo | None, bytes | None]:
+    """What the reader sees beside the headline: the outlet's photo, or a drawing. Nobody draws a tragedy."""
+    photo = await _photo(n, source, story)
+    return photo, None if photo or heavy else await n.writer.illustrate(story)
+
+
 async def _covers(n: "Core", news: list[tuple[NewsItem, Source]]) -> list[Picture]:
-    """One photo per story, and it lights its own page. Code deals the lights of the ones without a photo, so two of the same carousel never look alike."""
+    """A photo lights its own page. Code deals the lights of the ones without a photo, so two of the same carousel never look alike."""
     lights = random.sample(COVER_LIGHTS, len(COVER_LIGHTS))
 
     async def one(k: int, i: NewsItem, f: Source) -> Picture:
-        photo = await _photo(n, f, f"{i.headline}. {i.summary}")
+        photo, drawing = await _hero(n, f, "\n".join([i.headline, i.summary, *i.article]), i.heavy)
         light = "overcast" if i.heavy else lights[k % len(lights)]
-        return await n.writer.ready(ready_made.news(i.headline, f.outlet, light, photo and photo.credit), [i.headline, f.outlet], photo)
+        return await n.writer.ready(ready_made.news(i.headline, f.outlet, light, "photo" if photo else "drawing" if drawing else "peek"), [i.headline, f.outlet], photo, drawing)
 
     return list(await asyncio.gather(*(one(k, i, f) for k, (i, f) in enumerate(news))))
 

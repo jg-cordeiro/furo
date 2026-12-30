@@ -107,12 +107,13 @@ def _checks() -> Artwork:
 def pictures() -> dict[str, tuple[Artwork, list[str], Photo | None]]:
     """Every picture with words, in the current language: artwork, its texts and its photo."""
     gap = tr(("Octopuses", "fish"), ("Polvos dão", "em peixes"))
-    reveal = (tr("Octopuses punch fish", "Polvos dão socos em peixes"), "Live Science")
+    answer = tr("punch", "socos")
+    reveal = [tr("Octopuses punch fish", "Polvos dão socos em peixes"), "Live Science", tr(*ready_made.GAP)]
     photo = tr(*ready_made.PHOTO)
     return {
         "hello": (_hello(), [tr("Hi, I am furo.", "Oi, eu sou o furo.")], None),
         "demo": (ready_made.gap(*gap), [tr(*ready_made.GAP), *gap], None),
-        "demo-reveal": (ready_made.gap_reveal(*reveal, OCTOPUS), [*reveal, f"{photo} {OCTOPUS}"], _photo("octopus", OCTOPUS, (.5, .42))),
+        "demo-reveal": (ready_made.gap_reveal(gap[0], answer, gap[1], reveal[1], "photo", OCTOPUS), [*reveal, f"{photo} {OCTOPUS}"], _photo("octopus", OCTOPUS, (.5, .42))),
         "question": (_question(), [tr("Tell me more.", "Me conta mais.")], None),
         "ready": (_ready(), [tr(*_READY)], None),
         "checks": (_checks(), [tr("Suspicious? Forward it.", "Desconfiou? Me encaminha."), tr("URGENT! Share now!", "URGENTE! Repassem!"), tr(*ready_made.FALSE)], None),
@@ -121,7 +122,7 @@ def pictures() -> dict[str, tuple[Artwork, list[str], Photo | None]]:
 
 
 async def build(folder: Path = FOLDER) -> list[Path]:
-    """Renders everything under the same rules the Writer's artwork has to pass."""
+    """Renders everything, and stops at the first defect."""
     r = Renderer()
 
     async def one(code: str, name: str) -> Path:

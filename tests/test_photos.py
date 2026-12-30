@@ -58,21 +58,24 @@ async def test_cover_uses_the_photo_of_the_page_and_names_only_the_outlet(n, mon
     drawn = []
     ready = n.writer.ready
 
-    async def spy(artwork, texts, photo=None, values=None):
-        drawn.append((artwork, photo))
-        return await ready(artwork, texts, photo, values)
+    async def spy(artwork, texts, photo=None, drawing=None, values=None):
+        drawn.append((artwork, photo, drawing))
+        return await ready(artwork, texts, photo, drawing, values)
     n.writer.ready = spy
     item = {"source": 0, "summary": "s", "label": "l", "topic": "mundo", "tags": [], "article": ["a"], "quiz": None}
     news = [(NewsItem(headline="Lumen abre o robô", **item), source()), (NewsItem(headline="Polvos dão socos", **item), source(photo="")),
-            (NewsItem(headline="Enchente no Sul", heavy=True, **item), source())]
-    assert len(await edition._covers(n, news)) == 3
-    by = {a.alt.split(" (")[0]: (a, p) for a, p in drawn}
-    a, p = by["Lumen abre o robô"]
+            (NewsItem(headline="Enchente no Sul", heavy=True, **item), source()), (NewsItem(headline="Enchente no Norte", heavy=True, **item), source(photo=""))]
+    assert len(await edition._covers(n, news)) == 4
+    by = {a.alt.split(" (")[0]: rest for a, *rest in ((a, a, p, d) for a, p, d in drawn)}
+    a, p, d = by["Lumen abre o robô"]
+    assert d is None
     assert p.focus == (.6, .4) and "a.com" in a.html and "Foto" not in a.html and "--from-photo" in a.css
-    a, p = by["Polvos dão socos"]
-    assert p is None and "data-peek" in a.html
-    a, p = by["Enchente no Sul"]
+    a, p, d = by["Polvos dão socos"]
+    assert p is None and d and "data-peek" not in a.html
+    a, p, d = by["Enchente no Sul"]
     assert p and "--overcast" in a.css and "data-peek" not in a.html
+    a, p, d = by["Enchente no Norte"]
+    assert p is None and d is None and "data-peek" not in a.html  # nobody draws a tragedy
 
 
 async def test_a_bad_photo_never_stops_the_cover(n):

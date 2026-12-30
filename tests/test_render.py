@@ -6,7 +6,7 @@ from furo.agents.writer import Writer
 from furo.render import ArtworkRejected, Renderer, ready_made
 from furo.render.onboarding import PHOTOS
 from furo.render.photo import Photo, usable
-from furo.schemas import Artwork
+from furo.schemas import Drawing, DrawingCheck, DrawingIdeas
 
 GOOD = '<div data-logo="color" style="position:absolute;left:60px;top:50px;width:170px"></div>'
 
@@ -79,27 +79,62 @@ async def test_dangerous_html_is_removed(r):
     assert not any(x in s for x in ("img", "script", "iframe", "href", "onclick", "<image")) and 'class="q"' in s and "viewBox" in s
 
 
-async def test_writer_fixes_reported_problems(r):
-    bad, good = Artwork(html=p("font-size:12px"), css="", alt="x"), Artwork(html=p(""), css="", alt="correct_index")
-
-    class L:
-        times, last = 0, ""
-
-        async def structured(self, role, system, user, kind, m):
-            L.times += 1
-            L.last = user
-            return bad if L.times == 1 else good
-    pics, alt, by_writer = await Writer(L(), r).design("x", "card", ["Olá"], ready_made.fake_template())
-    assert by_writer and alt == "correct_index" and L.times == 2 and "minimum is 30" in L.last
+CUP = ('<path d="M120 60H480V200C480 330 400 400 300 400S120 330 120 200Z" fill="var(--butter)"/><rect x="270" y="400" width="60" height="100"/>'
+       '<rect x="180" y="500" width="240" height="60" fill="var(--coral)"/>')
 
 
-async def test_falls_back_to_ready_made_art(r):
-    class L:
-        async def structured(self, *a):
-            return Artwork(html="<p>nada</p>", css="", alt="")
-    pics, _, by_writer = await Writer(L(), r).design("x", "card", ["{{letter}}", "{{headline}}"], ready_made.fake_template(),
-                                                  variants=[{"letter": "A", "headline": "Um <b>teste</b> & tal"}, {"letter": "B", "headline": "Outro"}])
-    assert not by_writer and len(pics) == 2
+class Artist:
+    """An LLM that proposes and draws. `verdicts` are what the second look says, in order."""
+    def __init__(self, verdicts, svg=CUP):
+        self.verdicts, self.svg, self.asked = list(verdicts), svg, []
+
+    async def structured(self, role, system, user, kind, m):
+        self.asked.append((kind.__name__, user))
+        if kind is DrawingIdeas:
+            return DrawingIdeas(objects=["a cup", "a boot", "a boat"])
+        if kind is Drawing:
+            return Drawing(svg=self.svg)
+        usable, score = self.verdicts.pop(0)
+        return DrawingCheck(sees="a cup", usable=usable, score=score)
+
+
+async def test_the_best_drawing_is_used(r):
+    from io import BytesIO
+    from PIL import Image
+    a = Artist([(True, 3), (True, 5), (False, 1)])
+    png = await Writer(a, r).illustrate("Uma final")
+    im = Image.open(BytesIO(png))
+    assert im.mode == "RGBA" and 1.3 < im.height / im.width < 1.4  # cut to the cup, with nothing around it
+    assert [k for k, _ in a.asked].count("DrawingIdeas") == 1
+
+
+async def test_bad_drawings_get_one_more_round_and_then_none(r):
+    a = Artist([(False, 2)] * 6)
+    assert await Writer(a, r).illustrate("Uma final") is None
+    ideas = [u for k, u in a.asked if k == "DrawingIdeas"]
+    assert len(ideas) == 2 and "A stranger saw: a cup" in ideas[1]
+
+
+@pytest.mark.parametrize("svg,expected", [
+    ("<g></g>", "no shape"),
+    (f"{CUP}<text>mentira</text>", "no words"),
+    (f'{CUP}</svg><p style="position:absolute;top:0">mentira</p>', "no words"),
+    ('<circle cx="300" cy="300" r="250" fill="#ff0000"/>', "outside the kit"),
+    ('<circle cx="300" cy="300" r="250" style="fill:url(http://x.com/a)"/>', "cannot use"),
+    ('<circle cx="300" cy="300" r="20"/>', "almost empty"),
+    ('<circle cx="600" cy="300" r="280"/>', "leaves the canvas"),
+    ('<rect x="20" y="280" width="560" height="60"/>', "closer to a square"),
+])
+async def test_drawings_that_cannot_be_the_hero(r, svg, expected):
+    with pytest.raises(ArtworkRejected) as e:
+        await r.draw(svg)
+    assert expected in str(e.value)
+
+
+async def test_a_drawing_is_accepted_with_its_svg_tag_and_without_its_scripts(r):
+    png = await r.draw(f'<svg viewBox="0 0 9 9" onload="a()"><script>1</script>{CUP}</svg>')
+    a = ready_made.news("Um teste", "a.com", "clear", "drawing")
+    await r.render(a.html, a.css, a.size, allowed=[], required=["Um teste", "a.com"], drawing=png)
 
 
 async def test_news_cover_survives_the_whatsapp_crop(r):
@@ -119,7 +154,7 @@ async def test_news_cover_survives_the_whatsapp_crop(r):
     assert "touches the edge" in await wide(logo.format(80, 70) + text.format(600))
     assert "drawing is cut" in await wide(logo.format(80, 70) + text.format(300) + svg.format(900))
     long = "Patients pushed AI chatbots to drop their urgent-care advice today"
-    a = ready_made.news(long, "medicaleconomics.com")
+    a = ready_made.news(long, "medicaleconomics.com", "clear")
     await r.render(a.html, a.css, a.size, allowed=[], required=[long, "medicaleconomics.com"])
 
 
@@ -129,14 +164,24 @@ HEADLINES = ["Polvos dão socos", "Quatro pessoas vão dar a volta na Lua", "O q
 @pytest.mark.parametrize("headline", HEADLINES)
 @pytest.mark.parametrize("light", ["clear", "overcast"])
 async def test_every_cover_passes_its_own_rules(r, headline, light):
-    credit = "V. Platonow/Ag. Brasil, CC BY 3.0 BR"
-    photo = Photo((PHOTOS / "culture.jpg").read_bytes(), credit)
-    for p_ in (photo, None):
-        a = ready_made.news(headline, "agenciabrasil.ebc.com.br", light, p_ and p_.credit)
-        assert ("data-peek" in a.html) == (light != "overcast" and p_ is None)  # Peek stays out of heavy news, and takes the place of the photo
-        await r.render(a.html, a.css, a.size, allowed=["Foto", credit] if p_ else [], required=[headline, "agenciabrasil.ebc.com.br"], photo=p_)
-    reveal = ready_made.gap_reveal(headline, "agenciabrasil.ebc.com.br", credit)
-    await r.render(reveal.html, reveal.css, reveal.size, allowed=[*ready_made.labels(), credit], required=[headline, "agenciabrasil.ebc.com.br"], photo=photo)
+    photo, outlet = Photo((PHOTOS / "culture.jpg").read_bytes(), ""), "agenciabrasil.ebc.com.br"
+    drawing = await r.draw(CUP)
+    for hero in ("photo", "drawing", "peek"):
+        a = ready_made.news(headline, outlet, light, hero)
+        assert ("data-peek" in a.html) == (light != "overcast" and hero == "peek") and "data-logo" in a.html  # Peek stays out of heavy news
+        await r.render(a.html, a.css, a.size, allowed=[], required=[headline, outlet], photo=photo if hero == "photo" else None, drawing=drawing if hero == "drawing" else None)
+    first, answer, *rest = headline.split()
+    for hero, credit in (("photo", ""), ("photo", "V. Platonow/Ag. Brasil, CC BY 3.0 BR"), ("drawing", ""), ("peek", "")):
+        a = ready_made.gap_reveal(first, answer, " ".join(rest), outlet, hero, credit)
+        assert "data-logo" in a.html and "Manchete furada" in a.html  # the game always says its name
+        beside = "--photo" in a.css
+        await r.render(a.html, a.css, a.size, allowed=["Foto", credit], required=[headline, outlet, "Manchete furada"], photo=photo if beside else None, drawing=drawing if hero == "drawing" else None)
+
+
+def test_a_comma_stays_next_to_the_hole():
+    assert '</span>, menor taxa' in ready_made.gap("Desemprego cai para", ", menor taxa").html
+    assert '</b></span>, menor taxa' in ready_made.gap_reveal("Desemprego cai para", "5%", ", menor taxa", "a.com").html
+    assert '</span> em peixes' in ready_made.gap("Polvos dão", "em peixes").html
 
 
 async def test_the_photo_reaches_the_edge_untouched(r):
@@ -145,8 +190,8 @@ async def test_the_photo_reaches_the_edge_untouched(r):
     from PIL import Image
     out = BytesIO()
     Image.new("RGB", (900, 900), (10, 120, 60)).save(out, "PNG")
-    a = ready_made.news("Um teste", "a.com", "clear", "Fulano")
-    pic = await r.render(a.html, a.css, a.size, allowed=["Foto", "Fulano"], required=["Um teste", "a.com"], photo=Photo(out.getvalue(), "Fulano"))
+    a = ready_made.news("Um teste", "a.com", "clear", "photo")
+    pic = await r.render(a.html, a.css, a.size, allowed=[], required=["Um teste", "a.com"], photo=Photo(out.getvalue(), ""))
     im = Image.open(BytesIO(pic.jpg)).convert("RGB")
     for at in ((905, 5), (1187, 3), (1187, 250), (900, 350)):
         assert all(abs(x - y) <= 3 for x, y in zip(im.getpixel(at), (10, 120, 60))), (at, im.getpixel(at))
@@ -162,13 +207,13 @@ def test_a_large_photo_is_opened_smaller_and_keeps_its_shape():
     assert 2000 <= im.height <= 2100 and abs(im.width / im.height - 1.5) < .01
 
 
-async def test_long_texts_stay_clear_of_the_photo_and_of_each_other(r):
-    """Both came from real stories: the address touched the hole, and six lines of headline ran into the address."""
-    import re
-    a = ready_made.news("Inmet prevê janeiro mais quente no Brasil", "agenciabrasil.ebc.com.br", "clear", "")
-    assert int(re.search(r"\.h\{position.*?font-size:(\d+)px", a.css)[1]) == 78
-    assert 28 <= int(re.search(r'<p style="font-size:(\d+)px', a.html)[1]) <= 471 / (.49 * 24)
-    await r.render(a.html, a.css, a.size, allowed=[], required=["Inmet prevê janeiro mais quente no Brasil", "agenciabrasil.ebc.com.br"], photo=Photo((PHOTOS / "culture.jpg").read_bytes(), ""))
+async def test_the_source_is_small_and_long_texts_stay_clear_of_it(r):
+    """From real stories: the address touched the hole, and six lines of headline ran into the address."""
+    headline, outlet = "Inmet prevê janeiro mais quente no Brasil", "agenciabrasil.ebc.com.br"
+    a = ready_made.news(headline, outlet, "clear", "photo")
+    assert re.search(r'class="source" style="font-size:(\d+)px', a.html)[1] == "32"
+    assert int(re.search(r"\.h\{position.*?font-size:(\d+)px", a.css)[1]) >= 72
+    await r.render(a.html, a.css, a.size, allowed=[], required=[headline, outlet], photo=Photo((PHOTOS / "culture.jpg").read_bytes(), ""))
 
 
 def test_which_photos_are_usable():

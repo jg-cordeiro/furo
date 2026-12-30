@@ -124,13 +124,27 @@ class FakeStory(LLMOutput):
 
 
 # ── Writer: artwork ────────────────────────────────────────────────────────────
-class Artwork(LLMOutput):
-    """An image written as code. This is what the renderer turns into a picture."""
-    idea: str = Field(default="", description="Before any code, in English, up to 80 words: the ONE thing the picture shows, how it departs from the obvious icon, and where drawing and text sit.")
-    html: str = Field(description="Inner HTML of the canvas. No <html>, <style>, <script>, <img> or links.")
-    css: str = Field(description="Stylesheet for that HTML. No url(), @import, @font-face or animations.")
-    alt: str = Field(description="Alt text in the reader's language: the news first, then the design.")
+class Artwork(BaseModel):
+    """A picture written as code, by us. The renderer turns it into an image."""
+    html: str
+    css: str
+    alt: str
     size: Literal["card", "square", "wide"] = "card"
+
+
+class DrawingIdeas(LLMOutput):
+    objects: list[str] = Field(min_length=3, max_length=3, description="Three different objects, in English, best first. Each in up to 40 words: the object, the angle it is seen from, its silhouette, "
+                                                                       "and the two or three details that make it recognizable.")
+
+
+class Drawing(LLMOutput):
+    svg: str = Field(description="What goes inside <svg viewBox=\"0 0 600 600\">, without the <svg> tag.")
+
+
+class DrawingCheck(LLMOutput):
+    sees: str = Field(description="What a stranger names in half a second, looking only at the drawing, before thinking of the story. Say it honestly, even if it is “I cannot tell”.")
+    usable: bool
+    score: int = Field(ge=1, le=5, description="How good it is as the hero of this cover: 5 is clear, well built and unmistakably about this story; 1 is broken.")
 
 
 class PhotoCheck(LLMOutput):
@@ -174,7 +188,8 @@ class NewsItem(LLMOutput):
     source: int = Field(description="Index of the story.")
     headline: str = Field(description="Up to 40 characters, 50 only when a name needs it. States what happened.")
     summary: str = Field(description="The text of the card, one short sentence that makes the reader want the story, up to 90 characters.")
-    heavy: bool = Field(default=False, description="True when the story is about death, disaster, crime, war, serious illness or someone's suffering.")
+    heavy: bool = Field(default=False, description="True when people died, were hurt or are in danger: death, disaster, violent crime, war, hunger, serious illness. "
+                                                 "Not this: a forecast, a price, a lawsuit, a public service that fails, politics.")
     label: str = Field(description="Names this story on a button, 1 to 3 words, up to 20 characters.")
     topic: Subject = Field(description="The broad subject.")
     tags: list[str] = Field(max_length=3, description="Specific subjects, lowercase, in the reader's language, 1 to 3 words each.")

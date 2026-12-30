@@ -39,7 +39,7 @@ WhatsApp ⇄ Kapso ⇄ server ─→ queue (SQLite)
 | Host | Welcomes a new reader and learns what they want | `furo/agents/host.py` |
 | Reporter | Searches, reads and notes facts with literal quotes | `furo/agents/reporter.py` |
 | Checker | Sees only the claim and the source, and gives the verdict | `furo/agents/checker.py` |
-| Writer | Writes the news and the games, and designs the images in HTML/CSS | `furo/agents/writer.py` |
+| Writer | Writes the news and the games, looks at the photos, and draws for the stories without one | `furo/agents/writer.py` |
 | Podcaster | Plans the episode, then plays each host, moderator and specialist as a separate agent | `furo/agents/podcaster.py` |
 | Mediator | Moderates a group and decides when to stay silent | `furo/agents/mediator.py` |
 | Archivist | Decides what is worth remembering | `furo/agents/archivist.py` |
@@ -48,7 +48,7 @@ All prompts are in `furo/agents/prompts.py`.
 
 **Against making things up.** Code looks for each of the Reporter's quotes in the page and drops the ones it cannot find. The Checker rejects what the source does not support. An image can only show words that were already approved.
 
-**The images.** The Writer returns HTML and CSS. Code cleans it, opens it without network or JavaScript, measures size, contrast, cuts and overlaps, and sends the problems back to be fixed. After three attempts, a ready-made design is used. News covers and the answer of the headline game always use the ready-made design, with the photo of the story's own page and the name of the outlet. The Writer looks at the photo first. `STORY_PHOTOS=false` turns the photos off.
+**The images.** Every picture uses one of the designs in `furo/render/ready_made.py`, opened without network or JavaScript and measured: size, contrast, cuts and overlaps. News covers and the answer of the headline game show the photo of the story's own page, and the Writer looks at it first. Without a photo, the Writer proposes three objects and draws them in SVG. Code cleans and measures each one, a second look says what a stranger would see in it, and the best is used. When none is good, Peek takes the place. Heavy news without a photo has only words. `STORY_PHOTOS=false` turns the photos off.
 
 **The podcast.** `furo/flows/podcast.py` gives the turns and keeps the time. Each line is checked against the sources before the next speaker hears it. `furo/voice.py` records it with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), an open model that runs on the server's CPU, with a cast for each language. Every episode says that the voices are AI. A recording is reused when another reader asks for the same story.
 

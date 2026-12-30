@@ -24,7 +24,7 @@ rounded: { panel: 44px, pill: 9999px }
 
 Padrão visual do projeto, tirado de [`furo-brand-book.html`](furo-brand-book.html). **Se os dois divergirem, vale o brand book.** A versão clara e colorida, em [`furo-brand-book-light.html`](furo-brand-book-light.html), não é mais usada.
 
-O código usa as mesmas cores em [`furo/render/kit.css`](furo/render/kit.css), que é o kit dado ao Redator.
+O código usa as mesmas cores em [`furo/render/kit.css`](furo/render/kit.css), que é o kit dos modelos e das ilustrações.
 
 Salvo indicação, medidas em px valem para imagens de 1080 px de largura. Itens com **≈** foram lidos das peças prontas ou convertidos do CSS da capa interativa; os demais são regra escrita no brand book.
 
@@ -59,7 +59,7 @@ Salvo indicação, medidas em px valem para imagens de 1080 px de largura. Itens
 | Ink | Todas as palavras, o logo, o Peek, os botões e as pílulas |
 | Air | O ponto claro da luz e o texto sobre Ink ou Night |
 | Milk | Painéis e as marcas do Peek |
-| Sky, Butter, Apricot, Coral, Blush, Lilac, Mint | Só como luz, misturadas. Nunca um fundo chapado |
+| Sky, Butter, Apricot, Coral, Blush, Lilac, Mint | Como luz, misturadas, e nas ilustrações. Nunca um fundo chapado |
 | Night | A página Extra |
 
 Só dentro de uma luz: Yolk `#FFC23A`, Flame `#FF5A36`, Plum `#4A2A5E`, Mist `#DCE3EC`, Fog `#EEF1F5`.
@@ -123,9 +123,10 @@ As três usam a SIL Open Font License. O site ainda usa também a Gabarito. As v
 | Texto | Imagem de 1080 px | Card de 1200 px |
 |---|---|---|
 | Manchete | 104 | 84 |
-| Leitura | 44 (40 em afirmações e revelações) | 44 (fonte da notícia) |
-| Rótulos | 40 | Não usa |
-| Crédito da foto | 30 | 34 |
+| Leitura | 44 (40 em afirmações e revelações) | Não usa |
+| Rótulos | 40 | 40 (34 ao lado de foto ou ilustração) |
+| Fonte da notícia ou da checagem | 32 | 32 |
+| Crédito da foto | 30 | 30 |
 
 **Limites de texto.** Passou do limite, reescreva; não reduza abaixo do mínimo.
 
@@ -196,12 +197,12 @@ O mesmo conjunto serve a palpites e checagens. **Mostre sempre a palavra junto**
 
 ## 8. Peças no WhatsApp
 
-O Redator escreve HTML e CSS com o kit, e o código renderiza e mede. As capas e a resposta da manchete furada usam sempre os modelos de `furo/render/ready_made.py`; nas outras peças, eles entram quando a arte do Redator não passa.
+Todas as peças usam os modelos de `furo/render/ready_made.py`; o código renderiza e mede. **A ordem é sempre a mesma:** logo e nome da peça no topo, um elemento principal, e a fonte pequena embaixo. O logo e o nome do jogo nunca saem.
 
 | Peça | Tamanho | Conteúdo |
 |---|---|---|
-| Manchete furada | 1200 × 628 | A manchete com um furo; depois, a manchete completa, a foto da história e a fonte |
-| Capa da notícia | 1190 × 700 (17:10) | A foto da história no furo, a manchete e o veículo |
+| Manchete furada | 1200 × 628 | O nome do jogo e a manchete com um furo; depois, a mesma manchete com o furo preenchido pela resposta, a foto ou a ilustração, e a fonte |
+| Capa da notícia | 1190 × 700 (17:10) | A foto da história no furo, ou uma ilustração, com o logo, a manchete e o veículo |
 | Qual é a falsa? | 1080 × 1080, três no carrossel | Rótulo do jogo, letra e manchete. O rótulo é obrigatório nos três: um print nunca pode parecer notícia |
 | Veredito | 1080 × 1080 | A afirmação entre aspas, o sinal, a palavra, o motivo, a fonte e a hora |
 | Assuntos das boas-vindas | 1080 × 1080 | Uma foto real, o nome do assunto e o crédito |
@@ -211,7 +212,9 @@ O Redator escreve HTML e CSS com o kit, e o código renderiza e mede. As capas e
 
 **Foto no furo.** A foto preenche o canto superior direito, sem respiro no topo nem na direita, e deixa um respiro embaixo (60 px na capa). O círculo é maior que a imagem e continua para fora dela, com o canto caindo dentro dele. A forma nunca é completada nem deformada: o lado esquerdo, o rabicho e a base aparecem inteiros. O rabicho do balão e o lado do texto continuam inteiros. O texto fica a pelo menos 28 px dela.
 
-**De onde vem a foto.** Da página da própria notícia: é a imagem que o veículo escolheu para compartilhar. A fonte da foto é o veículo, que já aparece na peça; não há linha de crédito para o fotógrafo. O Redator olha a foto antes e confia na escolha do veículo: foto de arquivo vale. Ele só recusa ilustração, logo, montagem, imagem com texto ou marca-d'água por cima, cena de sofrimento e foto que acuse alguém do que a notícia não diz. Sem foto boa, a capa sai com luz e Peek; em notícia pesada, só com as palavras. As das boas-vindas estão em [`furo/render/assets/photos`](furo/render/assets/photos/README.md), com fonte e licença.
+**De onde vem a foto.** Da página da própria notícia: é a imagem que o veículo escolheu para compartilhar. A fonte da foto é o veículo, que já aparece na peça; não há linha de crédito para o fotógrafo. O Redator olha a foto antes e confia na escolha do veículo: foto de arquivo vale. Ele só recusa ilustração, logo, montagem, imagem com texto ou marca-d'água por cima, cena de sofrimento e foto que acuse alguém do que a notícia não diz. Sem foto boa, entra uma ilustração; em notícia pesada, só as palavras. As das boas-vindas estão em [`furo/render/assets/photos`](furo/render/assets/photos/README.md), com fonte e licença.
+
+**Ilustração, só quando não há foto.** Um objeto só, da própria notícia, que se reconhece pela silhueta. Traço Ink de 12 unidades em 600, cantos redondos, preenchido com as cores do kit, solto sobre a luz e sem fundo. O Redator propõe três objetos e desenha os três; um segundo olhar diz o que um estranho veria, e o melhor entra. Se nenhum serve, tenta mais três; depois disso, entra o Peek. Nunca em notícia pesada, nunca pessoas, logos ou letras. É a única exceção à regra de que as cores suaves só existem como luz.
 
 | Veredito | Sinal |
 |---|---|
