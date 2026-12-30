@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 from .. import stories, voice
 from ..agents.podcaster import CAIO, LIA, MODERATOR, Speaker, guests
 from ..db import iso, new_id, now
-from .. import language
+from .. import language, links
 from ..language import tr
 from ..schemas import Excerpt, Source
 
@@ -152,7 +152,7 @@ async def _create(n: "Core", story: dict, format_: str) -> dict:
         if s.checked < MIN_LINES[format_]:
             raise NoPodcast(f"only {s.checked} lines passed the Checker")
         data = {"lines": [{"name": w.name, "part": w.part, "text": t} for w, t in s.lines],
-                "sources": [{"outlet": f.outlet, "url": f.url} for f in s.sources]}
+                "sources": [{"outlet": f.outlet, "url": f.url, "title": f.title} for f in s.sources]}
         n.db.run("INSERT INTO podcasts(id,url,format,language,data,created) VALUES(?,?,?,?,?,?)", new_id(), url, format_, language.current(), json.dumps(data, ensure_ascii=False), iso(now()))
         row = n.db.one("SELECT * FROM podcasts WHERE url=? AND format=? AND language=?", url, format_, language.current())
     audio, length = await _record(n, json.loads(row["data"])["lines"])  # type: ignore[index]
@@ -175,7 +175,7 @@ async def make(n: "Core", reader: dict, story_id: str, format_: str) -> None:
 async def _send(n: "Core", reader: dict, story: dict, p: dict) -> None:
     await n.whatsapp.audio(reader["phone"], n.url(p["audio"]))
     await n.show(reader, f"*{story['data']['headline']}*\n{max(1, round(p['seconds'] / 60))} min. {tr(*AI_NOTICE[p['format']])}",
-                 [(f["url"], tr("Another source:", "Outra fonte:")) for f in json.loads(p["data"])["sources"]])
+                 [(f["url"], links.lead(f.get("title", ""))) for f in json.loads(p["data"])["sources"]])
 
 
 async def choose(n: "Core", reader: dict, story: str) -> None:

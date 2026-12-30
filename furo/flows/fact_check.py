@@ -7,6 +7,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
+from .. import links
 from ..db import now, iso, new_id
 from ..render import ready_made
 from ..language import tr
@@ -88,7 +89,7 @@ async def start(n: "Core", reader: dict, text: str, task: int, asked: bool = Fal
 
 async def _record(n: "Core", reader: str, id_: str, claim: str, ruling: Ruling, sources: list[Source], checks: int) -> None:
     data = {"images": [await _artwork(n, claim, ruling, sources)], "explanation": ruling.explanation,
-             "sources": [{"outlet": f.outlet, "url": f.url} for f in sources[:3]], "followup": checks > 0}
+             "sources": [{"outlet": f.outlet, "url": f.url, "title": f.title} for f in sources[:3]], "followup": checks > 0}
     n.db.run("UPDATE fact_checks SET data=?, verdict=?, status='ready', checks=?, next_check=? WHERE id=?", json.dumps(data, ensure_ascii=False),
                   ruling.verdict, checks, _next_check(checks) if ruling.verdict == "unconfirmed" else None, id_)
     today = now().astimezone(ZoneInfo(n.cfg.timezone)).strftime("%d/%m/%Y")
@@ -110,7 +111,7 @@ async def report(n: "Core", reader: dict, id_: str) -> None:
         return
     opening = tr(f"Remember asking me whether “{a['claim']}”? Now I have an answer.\n\n", f"Lembra que você me perguntou se “{a['claim']}”? Agora tenho resposta.\n\n") if d["followup"] else ""
     text = f"{opening}*{verdict_label(a['verdict'])}.* {d['explanation']}"
-    await n.show(reader, text, [(f["url"], tr("Another source:", "Outra fonte:")) for f in d["sources"]], n.url(d["images"][0]))
+    await n.show(reader, text, [(f["url"], links.lead(f.get("title", ""))) for f in d["sources"]], n.url(d["images"][0]))
     n.db.run("UPDATE fact_checks SET status=? WHERE id=?", "open" if is_open else "closed", id_)
     if is_open:
         await n.whatsapp.buttons(reader["phone"], tr("I will keep an eye on it and come back with an answer.", "Fico de olho nessa e volto quando tiver resposta."),

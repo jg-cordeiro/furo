@@ -21,6 +21,15 @@ def button(url: str, ours: str = "") -> str:
     return next(o for o in options if name and len(o) <= 20 or o is options[-1])
 
 
+def lead(title: str = "") -> str:
+    """The text over a link that comes after the main message: the headline of the page, so the reader knows what is behind the button."""
+    title = extract(title.replace("*", ""))[0]
+    title = " ".join(re.sub(r"\s+\|\s[^|]*$", "", title).split())  # "Headline | Outlet": the button already names the outlet
+    if not title:
+        return tr("More on this:", "Mais sobre isso:")
+    return f"*{title if len(title) <= 160 else title[:159].rsplit(' ', 1)[0] + '…'}*"
+
+
 def _trim(url: str) -> str:
     """Leaves the punctuation of the sentence out, and keeps the parentheses that belong to the address."""
     while url and (url[-1] in ".,;:!?*_\"'”’]" or url[-1] == ")" and url.count(")") > url.count("(")):
