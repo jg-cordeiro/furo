@@ -25,7 +25,7 @@ async def test_cards_open_our_page_and_one_tap_keeps_the_window(n, drain):
     await onboard(n, drain)
     assert n.whatsapp.kinds()[-2:] == ["carousel", "buttons"]
     cards, rows = n.whatsapp.sent[-2][1][1], n.db.all("SELECT * FROM stories ORDER BY position")
-    assert [(c["button"], c["url"]) for c in cards] == [("Ler notícia", f"https://site.test/n/{s['token']}") for s in rows]
+    assert [(c["button"], c["url"]) for c in cards] == [("Ver mais", f"https://site.test/n/{s['token']}") for s in rows]
     assert all(c["text"] for c in cards) and all(s["sent"] for s in rows)
     assert [b for b, _ in n.whatsapp.sent[-1][1][1]] == [f"listen:{s['id']}" for s in rows]
     says(n, "Ler notícia", "button", button=f"read:{rows[0]['id']}")  # a card from before the button became a link
@@ -174,7 +174,7 @@ async def test_number_left_on_the_site_starts_the_welcome(n, drain):
     assert not n.tick()["editions"]
     n.receive(Incoming(phone=phone, id="a", kind="button", text="Vamos", button="hi:start"), "a")
     await drain(n)
-    assert n.whatsapp.sent[-1][1][1][0][0] == "hi:demo:0" and n.db.one("SELECT COUNT(*) c FROM readers")["c"] == 1
+    assert n.whatsapp.sent[-1][0] == "topic_list" and n.db.one("SELECT COUNT(*) c FROM readers")["c"] == 1
     n.receive(Incoming(phone=phone, id="b", kind="button", text="Não fui eu", button="hi:no"), "b")
     await drain(n)
     n.db.run("DELETE FROM events")

@@ -84,6 +84,8 @@ class Core:
         """A message with its links as buttons. urls: (address, text of its message). The first one goes with `text`, under the image;
         WhatsApp takes one link button per message, so each of the others is a short message of its own."""
         phone, ours = reader["phone"], self.cfg.site_url.rstrip("/") + "/"
+        text, _ = links.extract(text)
+        urls = [(url, links.extract(label)[0]) for url, label in urls]
         urls = [(u, t) for i, (u, t) in enumerate(urls) if u and u not in {x for x, _ in urls[:i]}]
         said = "\n".join([text, *(u for u, _ in urls)])  # the conversation agent still needs the addresses
 
@@ -100,8 +102,8 @@ class Core:
             try:
                 await self.whatsapp.link(phone, body or tr("Here it is:", "Aqui está:"), links.button(url, ours), url, image)
             except httpx.HTTPStatusError as ex:
-                log.warning("link button refused (%s): sending the link as text", ex.response.status_code)
-                await plain(f"{body}\n\n{url}")
+                log.warning("link button refused (%s): sending the message without the URL", ex.response.status_code)
+                await plain(body or tr("the link is unavailable right now.", "o link está indisponível agora."))
         self.db.say(reader["id"], "furo", said)
         for url, t in urls[1:]:
             await asyncio.sleep(PAUSE)
@@ -158,6 +160,15 @@ class Core:
         if t["kind"] == "incoming":
             async with self._locks[reader["id"]]:
                 await self._incoming(reader, Incoming(**d["e"]))
+        elif t["kind"] in ("release_news", "welcome_read", "welcome_checks"):
+            async with self.lock(reader["id"]):
+                reader = self.db.by_id(reader["id"])
+                if not reader or not reader["active"]:
+                    return
+                if t["kind"] == "release_news":
+                    await edition.send_news(self, reader, d["edition"])
+                else:
+                    await onboarding.follow_up(self, reader, d)
         elif t["kind"] == "archive":
             await self.archivist.archive(reader["id"])
         elif t["kind"] == "edition":
@@ -210,13 +221,16 @@ class Core:
             return await self.tell(reader, tr("I cannot read that format. Send text, a short audio or a clear screenshot.",
                                               "Não consegui entender esse formato. Me mande em texto, áudio curto ou um print legível."))
         self.db.say(reader["id"], "reader", ("[forwarded] " if e.forwarded else "") + e.text)
-        if e.forwarded or self._looks_forwarded(e.text):
+        # An introduction can be a long voice note. Only explicit forwards and URLs take priority here.
+        introducing = onboarding.pending(self, reader["id"]) and not onboarding.waiting(self, reader["id"])
+        if e.forwarded or (self._looks_forwarded(e.text) and (not introducing or e.text.strip().startswith("http"))):
             self.db.enqueue("check_claim", reader["id"], {"text": e.text})  # starts with triage: what is not worth checking comes back as conversation
             self.wake.set()
             return
         if onboarding.pending(self, reader["id"]):
             return await onboarding.message(self, reader, e.text)
-        await self.converse(reader)
+        if not await edition.typed_choice(self, reader, e.text):
+            await self.converse(reader)
 
     @staticmethod
     def _looks_forwarded(t: str) -> bool:
@@ -256,6 +270,8 @@ class Core:
             return await onboarding.button(self, reader, e)
         elif p[0] == "lang" and p[-1] in language.NAMES:
             return await onboarding.switch(self, reader, p[-1])
+        elif p[0] == "skip" and len(p) == 2:
+            return await edition.skip(self, reader, p[1])
         elif p[0] == "game" and len(p) == 3:
             return await edition.respond(self, reader, p[1], p[2])
         elif p[0] in ("like", "dislike") and len(p) == 2:
@@ -290,7 +306,7 @@ class Core:
             if g["kind"] == "followup":
                 await fact_check.report(self, reader, json.loads(g["data"])["id"])
             elif not stale:  # yesterday's news and games no longer count
-                await (edition.send_news if g["kind"] == "news" else edition.send_game)(self, reader, json.loads(g["data"])["id"])
+                await (edition.present if g["kind"] == "news" else edition.send_game)(self, reader, json.loads(g["data"])["id"])
             self.db.run("DELETE FROM held WHERE id=?", g["id"])
 
 

@@ -8,7 +8,7 @@ Made by João and Gervásio for Fly.io's [Hack-mas 2026](https://fly.io/hackmas)
 
 | You see | What happens |
 |---|---|
-| **Welcome** | A first game right away, picture cards to choose a subject, one or two questions, and the first edition |
+| **Welcome** | One question by text, voice or topic list, then an optional game and the first edition |
 | **Today's news** | Up to three stories in a carousel, chosen for the reader. They come first from [the news](https://thenewscc.beehiiv.com/) in Portuguese or [Morning Brew](https://www.morningbrew.com/) in English; other known outlets complete the edition. Each card has a short text and one button, which opens our page at once. The next message offers the audio |
 | **Listen** | The reader picks one of two ways. “Ouvir a notícia”: two hosts tell the story. “Ouvir especialistas”: a moderator and three invented specialists debate it. Made only after the tap, up to 15 minutes |
 | **The page** | The whole story with its source, a “Manchete furada” about it, “Quero mais disso” / “Menos disso”, and “Qual é a falsa?” |
@@ -52,11 +52,11 @@ All prompts are in `furo/agents/prompts.py`.
 
 **The podcast.** `furo/flows/podcast.py` gives the turns and keeps the time. Each line is checked against the sources before the next speaker hears it. `furo/voice.py` records it with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), an open model that runs on the server's CPU, with a cast for each language. Every episode says that the voices are AI. A recording is reused when another reader asks for the same story.
 
-**The welcome.** Code owns the steps (`furo/flows/onboarding.py`) and the Host only decides what to ask. The pictures are ready-made; after editing `furo/render/onboarding.py`, run `uv run furo render-onboarding`.
+**The welcome.** The Host extracts interests from the introduction. Readers can skip the game or wait 60 seconds for the edition. Two hours later, furo asks about a story they opened. It offers fact-checking 23 hours after the last reply if they have not already used it. The pictures are ready-made; after editing `furo/render/onboarding.py`, run `uv run furo render-onboarding`.
 
 **The groups.** `furo/community.py` finds the readers: one embedding per interest (OpenAI), kept and searched in Pinecone, which never gets a phone or a message. `furo match-groups` shows who would be brought together. The Mediator suggests one move after each pause, and `furo/flows/group.py` limits how often furo may speak. Groups use a second number and an unofficial connection, with the risks described in [bridge/README.md](bridge/README.md).
 
-**The language.** `readers.language` is one setting per reader: `en` (default) or `pt`. The first message has a button to change it, and the reader can also ask in the conversation. `furo/language.py` applies it to each task: `prompt()` adds the output language to the end of every agent's system prompt, and `tr(english, portuguese)` picks our own texts, the pictures, the voices, the templates and the country of the news search. The page follows the language of the story (`web/lib/texts.ts`).
+**The language.** `readers.language` is one setting per reader: `pt` by default for Brazilian numbers and `en` elsewhere. The first message has a button to change it, and the reader can also ask in the conversation. `furo/language.py` applies it to each task: `prompt()` adds the output language to the end of every agent's system prompt, and `tr(english, portuguese)` picks our own texts, the pictures, the voices, the templates and the country of the news search. The page follows the language of the story (`web/lib/texts.ts`).
 
 **The memory.** The agent sees files under `/memories`, stored in SQLite and separated by reader. The profile and the index stay in context; it opens the rest when needed. Only the Archivist's notes are saved.
 
@@ -102,7 +102,7 @@ You need `fly` installed (`brew install flyctl`) and logged in (`fly auth login`
 
 **Automatic deploys.** `.github/workflows/deploy.yml` runs the tests and deploys on every push to `main` that changes the server. It needs one GitHub secret, `SPRITE_TOKEN`. The other keys never go to GitHub: they stay in the Sprite's `.env`. After changing your local `.env`, run the script yourself.
 
-**Alarm clock.** A Sprite sleeps when idle. The script creates a Fly automation, `tick`, that wakes it every hour for the editions and the open fact-checks.
+**Alarm clock.** A Sprite sleeps when idle. The script creates a Fly automation, `tick`, that wakes it every 15 minutes for editions, open fact-checks and onboarding follow-ups. The 23-hour message needs to run before the WhatsApp service window closes.
 
 ## Costs
 
