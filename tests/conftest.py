@@ -31,6 +31,9 @@ class FakeWeb:
     async def page(self, url):
         return Page(self.pages[url], self.photos.get(url, "")) if url in self.pages else None
 
+    async def front_page(self, queries, today):
+        return []
+
     async def read(self, url):
         return self.pages.get(url)
 

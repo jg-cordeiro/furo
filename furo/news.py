@@ -6,9 +6,11 @@ import ipaddress
 import logging
 import re
 import socket
+import time
 import unicodedata
 from dataclasses import dataclass
-from urllib.parse import urljoin, urlparse
+from datetime import date, timedelta
+from urllib.parse import urldefrag, urljoin, urlparse
 
 import httpx
 
@@ -35,6 +37,13 @@ KNOWN_OUTLETS = [
     "newscientist.com", "quantamagazine.org", "space.com", "livescience.com", "phys.org", "nationalgeographic.com", "smithsonianmag.com", "eurekalert.org",
     # Official
     "esa.int", "eso.org", "cern.ch", "who.int", "un.org", "europa.eu", "ibge.gov.br"]
+# Where the edition looks first, by the reader's language. the news prints many stories on one page; Morning Brew has a page for each.
+HOUSE = {"pt": "thenewscc.beehiiv.com", "en": "morningbrew.com"}
+HOUSE_NAMES = {"thenewscc.beehiiv.com": "the news", "morningbrew.com": "Morning Brew"}
+ISSUES, ISSUE_AGE = 8, timedelta(days=3)
+_MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"]
+_NOT_NEWS = re.compile(r"apresentado|check-in|programa de|opinião do|quem somos|recado|rodapé|to eat|to watch|to click|around|retrospectiva|extra", re.I)
+_NOT_A_STORY = re.compile(r"^(foto|aspas) do dia|games$|^sunday.s", re.I)
 _OFFICIAL = re.compile(r"(^|\.)(gov|edu|jus|leg|mil)(\.[a-z]{2})?$")
 
 
@@ -52,13 +61,25 @@ class Page:
     photo: str = ""  # the picture the outlet itself chose to represent the story when it is shared
 
 
+def _host(url: str) -> str:
+    return re.sub(r"^www\d*\.", "", urlparse(url).hostname or "").lower()
+
+
 def outlet(url: str) -> str:
-    return re.sub(r"^www\d*\.", "", urlparse(url).hostname or "")
+    return HOUSE_NAMES.get(_host(url), _host(url))
+
+
+def house() -> str:
+    return HOUSE[language.current()]
+
+
+def from_house(url: str) -> bool:
+    return _host(url) == house()
 
 
 def known(url: str) -> bool:
-    host = outlet(url).lower()
-    return bool(_OFFICIAL.search(host)) or any(host == d or host.endswith("." + d) for d in (*KNOWN_OUTLETS, *FACT_CHECKERS, *FACT_CHECKERS_EN))
+    host = _host(url)
+    return bool(_OFFICIAL.search(host)) or any(host == d or host.endswith("." + d) for d in (*KNOWN_OUTLETS, *HOUSE_NAMES, *FACT_CHECKERS, *FACT_CHECKERS_EN))
 
 
 def _normal(t: str) -> str:
@@ -91,9 +112,70 @@ async def _public_address(host: str) -> str | None:
 MAX_PHOTO = 12_000_000
 
 
+def _plain(t: str) -> str:
+    """Without pictures and link targets, which are most of the size of a newsletter."""
+    t = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", t)
+    return re.sub(r"\n{3,}", "\n\n", re.sub(r"\[([^\[\]]*)\]\([^)]*\)", r"\1", t))
+
+
+def _published(issue: str) -> date | None:
+    top = issue[:1500].casefold()
+    try:
+        if m := re.search(r"(\d{1,2}) de (\w+) de (\d{4})", top):
+            return date(int(m[3]), _MONTHS.index(m[2]) + 1, int(m[1]))
+        if m := re.search(r"(\d{1,2})/(\d{1,2})/(\d{4})", top):
+            return date(int(m[3]), int(m[2]), int(m[1]))
+    except ValueError:
+        pass
+    return None
+
+
+def split_issue(url: str, markdown: str) -> list[tuple[Hit, str]]:
+    """The stories of one issue of the news, each with its text. Ads, polls and lists stay out.
+    Every story gets its own address, so one that was read does not hide the others."""
+    text, day = _plain(markdown), _published(markdown)
+    out: list[tuple[Hit, str]] = []
+    section, title, body = "", "", []
+
+    def close() -> None:
+        content = "\n".join(body).strip()
+        if title and day and len(content) >= 400 and not _NOT_NEWS.search(section) and not _NOT_A_STORY.search(title):
+            slug = "-".join(re.findall(r"[a-z0-9]+", unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode().lower()))
+            out.append((Hit(f"{url}#{slug}", title, " ".join(content.split())[:300], day.isoformat()), f"# {title}\nthe news, {day.isoformat()}\n\n{content}"))
+
+    for line in text.split("\n"):
+        m = re.match(r"(#{1,6}) (.*)", line)
+        name = re.sub(r"[*_\\]", "", m[2]).strip() if m else ""
+        words = len(re.findall(r"[^\W\d_]", name))
+        if m and len(m[1]) == 1:
+            close()
+            title, body = name if words >= 5 else "", []
+        elif m and len(m[1]) >= 5 and words >= 3:  # the name of the next section
+            close()
+            section, title, body = name, "", []
+        else:
+            body.append(line)
+    close()
+    return out
+
+
+def _picture(issue: str, title: str) -> str:
+    """The picture inside one story of an issue. The share picture of the page belongs to the whole issue, so it would be wrong for most stories."""
+    inside = False
+    for line in issue.split("\n"):
+        if m := re.match(r"(#|#{5,6}) (.*)", line):
+            if inside:
+                break
+            inside = len(m[1]) == 1 and re.sub(r"[*_\\]", "", _plain(m[2])).strip() == title
+        elif inside and (m := re.search(r"!\[[^\]]*\]\((https://[^)\s]+)", line)):
+            return m[1]
+    return ""
+
+
 class News:
     def __init__(self, cfg: Config, http: httpx.AsyncClient):
         self.cfg, self.http = cfg, http
+        self._kept: dict[str, tuple[float, dict]] = {}
 
     async def _firecrawl(self, route: str, body: dict) -> dict:
         base, headers = self.cfg.service("firecrawl")
@@ -120,7 +202,43 @@ class News:
                for f in sources for i in (d.get(f) or []) if i.get("url", "").startswith("http")]
         return list({a.url: a for a in out}.values())
 
+    async def _keep(self, url: str, minutes: int) -> dict:
+        """A page of the house, scraped once for all readers."""
+        at, d = self._kept.get(url, (0.0, {}))
+        if d and time.monotonic() - at < minutes * 60:
+            return d
+        try:
+            d = await self._firecrawl("scrape", {"url": url, "formats": ["markdown", "links"], "onlyMainContent": True})
+        except (httpx.HTTPError, RuntimeError) as ex:
+            log.warning("reading failed (%s): %s", type(ex).__name__, url[:120])
+            return {}
+        self._kept = {u: v for u, v in list(self._kept.items())[-40:] if u != url} | {url: (time.monotonic(), d)}
+        return d
+
+    async def front_page(self, queries: list[str], today: date) -> list[Hit]:
+        """What the house published lately: the news for readers in Portuguese, Morning Brew in English."""
+        base = f"https://{house()}"
+        if language.current() == "pt":
+            home = await self._keep(f"{base}/", 30)
+            urls = list(dict.fromkeys(urldefrag(u)[0].split("?")[0] for u in home.get("links") or [] if u.startswith(f"{base}/p/")))[:ISSUES]
+            issues = await asyncio.gather(*(self._keep(u, 6 * 60) for u in urls))
+            return [h for u, d in zip(urls, issues) for h, _ in split_issue(u, d.get("markdown") or "") if today - date.fromisoformat(h.date) <= ISSUE_AGE]
+        latest, *found = await asyncio.gather(self._keep(f"https://www.{house()}/stories", 30),
+                                              *(self.search(q, period="w", sources=("news", "web"), domains=[house()]) for q in queries))
+        hits = [a for f in found for a in f] + [Hit(u, "", "") for u in latest.get("links") or []]
+        out: dict[str, Hit] = {}
+        for a in hits:
+            if m := re.match(r"https://(?:www\.)?morningbrew\.com/stories/([\w-]+)", a.url):
+                out.setdefault(m[1], Hit(f"https://www.morningbrew.com/stories/{m[1]}", a.title or m[1].replace("-", " "), a.summary, a.date))
+        return list(out.values())
+
     async def page(self, url: str) -> Page | None:
+        issue, story = urldefrag(url)
+        if _host(url) == HOUSE["pt"] and "/p/" in issue:
+            markdown = (await self._keep(issue, 6 * 60)).get("markdown") or ""
+            if story:
+                return next((Page(t, _picture(markdown, h.title)) for h, t in split_issue(issue, markdown) if h.url == url), None)
+            return Page(_plain(markdown)[:24_000]) if markdown else None
         try:
             d = await self._firecrawl("scrape", {"url": url, "formats": ["markdown"], "onlyMainContent": True})
         except (httpx.HTTPError, RuntimeError) as ex:
